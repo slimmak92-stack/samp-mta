@@ -7,7 +7,11 @@ using std::max; // GDI+ headers use unqualified min/max, which NOMINMAX removes
 using std::min;
 #include <gdiplus.h>
 
+#include <array>
 #include <cmath>
+#include <cwctype>
+#include <filesystem>
+#include <memory>
 #include <string>
 
 namespace gfx {
@@ -47,12 +51,54 @@ struct Stroke {
     }
 };
 
+// Picks the UI font once at start-up. Order: the name from launcher.ini ("font="), then Segoe UI Variable Text
+// (Windows 11), then Segoe UI (Windows 10). *.ttf / *.otf files in the fonts folder next to the launcher are loaded
+// privately, so a font can be shipped with the launcher without installing it.
+class FontSet {
+public:
+    void Init(const std::wstring& preferred, const std::filesystem::path& fontsDir)
+    {
+        std::error_code ec;
+        if (!fontsDir.empty() && std::filesystem::is_directory(fontsDir, ec)) {
+            m_pfc = std::make_unique<Gdiplus::PrivateFontCollection>();
+            for (std::filesystem::directory_iterator it(fontsDir, ec), end; !ec && it != end; it.increment(ec)) {
+                std::wstring ext = it->path().extension().wstring();
+                for (auto& c : ext) c = static_cast<wchar_t>(::towlower(c));
+                if (ext != L".ttf" && ext != L".otf") continue;
+                m_pfc->AddFontFile(it->path().c_str());
+                AddFontResourceExW(it->path().c_str(), FR_PRIVATE, nullptr); // so plain GDI edit controls can use it too
+            }
+            if (m_pfc->GetFamilyCount() == 0) m_pfc.reset();
+        }
+        const std::wstring candidates[] = { preferred, L"Segoe UI Variable Text", L"Segoe UI" };
+        for (const auto& name : candidates) {
+            if (name.empty()) continue;
+            if (m_pfc) {
+                auto f = std::make_unique<Gdiplus::FontFamily>(name.c_str(), m_pfc.get());
+                if (f->IsAvailable()) { m_family = std::move(f); m_name = name; return; }
+            }
+            auto f = std::make_unique<Gdiplus::FontFamily>(name.c_str());
+            if (f->IsAvailable()) { m_family = std::move(f); m_name = name; return; }
+        }
+        m_family.reset(Gdiplus::FontFamily::GenericSansSerif()->Clone());
+        m_name = L"Segoe UI";
+    }
+    // Must run before GdiplusShutdown: GDI+ objects may not be destroyed after it.
+    void Reset() { m_family.reset(); m_pfc.reset(); }
+    const Gdiplus::FontFamily& Family() const { return *m_family; }
+    const std::wstring& Name() const { return m_name; } // for GDI controls
+private:
+    std::unique_ptr<Gdiplus::PrivateFontCollection> m_pfc; // must outlive the families made from it
+    std::unique_ptr<Gdiplus::FontFamily> m_family;
+    std::wstring m_name = L"Segoe UI";
+};
+
 class Painter {
 public:
-    explicit Painter(Gdiplus::Graphics& g) : m_g(g), m_ff(L"Segoe UI")
+    Painter(Gdiplus::Graphics& g, const Gdiplus::FontFamily& family) : m_g(g), m_ff(family)
     {
         m_g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-        m_g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAlias);
+        m_g.SetTextRenderingHint(Gdiplus::TextRenderingHintClearTypeGridFit); // the back buffer is opaque, so ClearType is safe
         m_g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
     }
     Gdiplus::Graphics& G() { return m_g; }
@@ -188,6 +234,20 @@ public:
         Stroke k(c, 1.8f);
         m_g.DrawLine(&k.pen, cx - 0.34f * s, cy + 0.18f * s, cx + 0.34f * s, cy + 0.18f * s);
     }
+    void IconMaximize(float cx, float cy, float s, const Color& c)
+    {
+        Stroke k(c, 1.5f);
+        const float d = 0.3f * s;
+        m_g.DrawRectangle(&k.pen, cx - d, cy - d, d * 2.0f, d * 2.0f);
+    }
+    void IconRestore(float cx, float cy, float s, const Color& c)
+    {
+        Stroke k(c, 1.5f);
+        const float d = 0.26f * s, o = 0.12f * s;
+        m_g.DrawRectangle(&k.pen, cx - d - o, cy - d + o, d * 2.0f, d * 2.0f);
+        m_g.DrawLines(&k.pen, std::array<PointF, 3>{ PointF(cx - d + o, cy - d + o - 0.0f), PointF(cx - d + o, cy - d - o), PointF(cx + d + o, cy - d - o) }.data(), 3);
+        m_g.DrawLines(&k.pen, std::array<PointF, 3>{ PointF(cx + d + o, cy - d - o), PointF(cx + d + o, cy + d - o), PointF(cx + d - o, cy + d - o) }.data(), 3);
+    }
     void IconBack(float cx, float cy, float s, const Color& c)
     {
         Stroke k(c, 1.8f);
@@ -266,7 +326,7 @@ public:
 
 private:
     Gdiplus::Graphics& m_g;
-    Gdiplus::FontFamily m_ff;
+    const Gdiplus::FontFamily& m_ff;
 };
 
 } // namespace gfx

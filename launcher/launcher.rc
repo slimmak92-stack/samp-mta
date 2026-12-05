@@ -1,0 +1,2 @@
+// File icon of launcher.exe (Explorer, taskbar pin). The window icon is drawn at run time by logo.hpp.
+1 ICON "../assets/launcher.ico"

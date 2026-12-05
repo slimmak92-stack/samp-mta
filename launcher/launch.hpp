@@ -14,7 +14,7 @@ inline constexpr BuildConfig kBuild{};
 
 struct LaunchRequest {
     std::filesystem::path GameDir;
-    std::vector<std::filesystem::path> Plugins; // order matters: samp.dll first, samp_ext.dll second
+    std::vector<std::filesystem::path> Plugins; // order matters: samp.dll, samp_ext.dll, then MoonLoader / ModLoader when the launcher injects them
     std::wstring Host;
     std::wstring Port;
     std::wstring Nickname;

@@ -1,4 +1,5 @@
 #include "launch.hpp"
+#include "plugins.hpp"
 #include "query.hpp"
 #include "store.hpp"
 
@@ -106,6 +107,8 @@ std::string LaunchGame(const LaunchRequest& reqIn, const BuildConfig& cfg, std::
     }
     for (const auto& dll : req.Plugins) {
         if (!fs::exists(dll, ec)) return "plugin not found: " + dll.filename().string();
+        // The game is 32-bit: a 64-bit or non-DLL file would fail inside the game process with no useful message.
+        if (const auto why = ValidateDllFile(dll); !why.empty()) return "plugin " + dll.filename().string() + ": " + why;
     }
     if (cfg.SampDllFileSize) {
         auto size = fs::file_size(req.Plugins.front(), ec);

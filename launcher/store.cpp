@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iterator>
 #include <sstream>
+#include <utility>
 
 namespace fs = std::filesystem;
 
@@ -54,6 +55,18 @@ std::optional<SavedServer> ParseAddress(const std::string& text)
     s.Host = host;
     s.Port = static_cast<std::uint16_t>(port);
     return s;
+}
+
+bool WideToAscii(const std::wstring& w, std::string& out)
+{
+    std::string tmp;
+    tmp.reserve(w.size());
+    for (const wchar_t c : w) {
+        if (c < 1 || c > 127) return false;
+        tmp.push_back(static_cast<char>(c));
+    }
+    out = std::move(tmp);
+    return true;
 }
 
 std::string FormatAddress(const SavedServer& s) { return s.Host + ":" + std::to_string(s.Port); }
