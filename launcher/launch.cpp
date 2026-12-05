@@ -1,4 +1,5 @@
 #include "launch.hpp"
+#include "store.hpp"
 
 #include <windows.h>
 
@@ -62,7 +63,7 @@ std::string ValidateRequest(const LaunchRequest& r)
         return "invalid port";
     const int port = std::stoi(r.Port);
     if (port < 1 || port > 65535) return "port out of range";
-    if (r.Nickname.empty() || HasBadArgChars(r.Nickname)) return "invalid nickname";
+    if (auto why = CheckNickname(r.Nickname); !why.empty()) return why;
     if (HasBadArgChars(r.Password)) return "invalid password (no spaces or quotes)";
     if (r.Plugins.empty()) return "no plugins configured";
     return {};

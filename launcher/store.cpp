@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <sstream>
@@ -106,4 +107,32 @@ bool SaveTextFile(const fs::path& path, const std::string& contents)
     std::error_code ec;
     fs::rename(tmp, path, ec);
     return !ec;
+}
+
+namespace {
+constexpr std::size_t kNickMin = 3;
+constexpr std::size_t kNickMax = 20;
+const wchar_t* const kNickPunctuation = L"_[]$=()@.";
+} // namespace
+
+std::string CheckNickname(const std::wstring& nick)
+{
+    if (nick.empty()) return "Enter a nickname (3 to 20 characters)";
+    if (nick.size() < kNickMin) return "Nickname is too short (minimum 3 characters)";
+    if (nick.size() > kNickMax) return "Nickname is too long (maximum 20 characters)";
+    const std::wstring punct = kNickPunctuation;
+    for (std::size_t i = 0; i < nick.size(); ++i) {
+        const wchar_t c = nick[i];
+        const bool ok = (c >= L'0' && c <= L'9') || (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') ||
+                        punct.find(c) != std::wstring::npos;
+        if (ok) continue;
+        char buf[112];
+        if (c == L' ')
+            std::snprintf(buf, sizeof(buf), "Nickname contains a space at position %zu", i + 1);
+        else
+            std::snprintf(buf, sizeof(buf), "Nickname has an invalid character (U+%04X) at position %zu",
+                          static_cast<unsigned>(c), i + 1);
+        return buf;
+    }
+    return {};
 }

@@ -20,5 +20,10 @@ bool SameServer(const SavedServer& a, const SavedServer& b);
 std::vector<SavedServer> ParseServerFile(const std::string& contents);
 std::string SerializeServerFile(const std::vector<SavedServer>& servers);
 
+// SA-MP nickname rule. Provenance: general knowledge of the SA-MP rules (3 to 20 characters from
+// 0-9 a-z A-Z and _ [ ] $ = ( ) @ .), NOT read from your samp.dll build. Edit the constants in store.cpp if
+// your client differs. Returns empty when valid, otherwise a message naming the first offending character.
+std::string CheckNickname(const std::wstring& nick);
+
 bool LoadTextFile(const std::filesystem::path& path, std::string& out); // false if missing/unreadable
 bool SaveTextFile(const std::filesystem::path& path, const std::string& contents);

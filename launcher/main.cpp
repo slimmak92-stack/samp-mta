@@ -5,6 +5,7 @@
 #include <windowsx.h>
 
 #include <atomic>
+#include <cwchar>
 #include <cwctype>
 #include <filesystem>
 #include <functional>
@@ -38,6 +39,7 @@ constexpr UINT WM_QUERY_DONE = WM_APP + 2;
 constexpr UINT WM_EDIT_ENTER = WM_APP + 3;
 constexpr int kIdAddr = 101, kIdSearch = 102, kIdNick = 103, kIdPass = 104;
 constexpr UINT_PTR kRefreshTimer = 1;
+constexpr UINT_PTR kToastTimer = 2;
 constexpr float kBarY = 46.0f;
 constexpr float kRowH = 40.0f;
 const std::wstring kBrand = L"SAMP"; // rename here
@@ -62,9 +64,9 @@ const RectF kAddrPill = Rc(148, 96, 672, 30);
 const RectF kSearchPill = Rc(1020, 96, 228, 30);
 const RectF kViewport = Rc(104, 146, 1144, 540);
 const RectF kNickPill = Rc(128, 178, 360, 34);
-const RectF kDirPill = Rc(128, 252, 472, 34);
-const RectF kBrowseBtn = Rc(612, 252, 88, 34);
-const RectF kPassPill = Rc(292, 322, 210, 34);
+const RectF kDirPill = Rc(128, 264, 472, 34);
+const RectF kBrowseBtn = Rc(612, 264, 88, 34);
+const RectF kPassPill = Rc(292, 256, 210, 34);
 
 // ---------------------------------------------------------------- model
 enum class Page { Home, Servers, Detail, Settings };
@@ -107,7 +109,8 @@ struct App {
     std::vector<Region> Regions;
     int HoverAct = 0, HoverParam = 0;
     std::wstring Status = L"Ready";
-    bool StatusErr = false, Launching = false;
+    bool StatusErr = false, Launching = false, RemoveArmed = false;
+    ULONGLONG StatusUntil = 0; // toast visible while GetTickCount64() < StatusUntil
 } g;
 
 // ---------------------------------------------------------------- small helpers
@@ -139,6 +142,37 @@ std::wstring GetText(HWND h)
     return buf;
 }
 
+// Nickname as typed, with plain leading/trailing whitespace removed. Other invisible characters are
+// not removed: CheckNickname reports them by code point instead of silently changing the nick.
+std::wstring NickText()
+{
+    std::wstring t = GetText(g.EditNick);
+    const auto isPlainSpace = [](wchar_t c) { return c == L' ' || c == L'\t' || c == L'\r' || c == L'\n'; };
+    while (!t.empty() && isPlainSpace(t.back())) t.pop_back();
+    std::size_t a = 0;
+    while (a < t.size() && isPlainSpace(t[a])) ++a;
+    return t.substr(a);
+}
+
+void AppendLog(const std::wstring& line)
+{
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t stamp[48]{};
+    swprintf(stamp, 48, L"%04d-%02d-%02d %02d:%02d:%02d ", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+    const std::wstring full = std::wstring(stamp) + line + L"\r\n";
+    const int n = WideCharToMultiByte(CP_UTF8, 0, full.data(), static_cast<int>(full.size()), nullptr, 0, nullptr, nullptr);
+    if (n <= 0) return;
+    std::string u8(static_cast<std::size_t>(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, full.data(), static_cast<int>(full.size()), u8.data(), n, nullptr, nullptr);
+    HANDLE h = CreateFileW((g.IniPath.parent_path() / L"launcher.log").c_str(), FILE_APPEND_DATA, FILE_SHARE_READ,
+                           nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(h, u8.data(), static_cast<DWORD>(u8.size()), &written, nullptr);
+    CloseHandle(h);
+}
+
 std::wstring NameOf(const RuntimeServer& s)
 {
     if (s.Info && !s.Info->Hostname.empty()) return Widen(s.Info->Hostname);
@@ -155,6 +189,9 @@ void SetStatus(std::wstring t, bool err)
 {
     g.Status = std::move(t);
     g.StatusErr = err;
+    const UINT ms = err ? 8000 : 4000;
+    g.StatusUntil = GetTickCount64() + ms;
+    if (g.Hwnd) SetTimer(g.Hwnd, kToastTimer, ms + 100, nullptr);
     Redraw();
 }
 
@@ -167,7 +204,7 @@ std::wstring ReadIni(const wchar_t* key, const wchar_t* def)
 
 void SaveSettings()
 {
-    WritePrivateProfileStringW(L"launcher", L"nick", GetText(g.EditNick).c_str(), g.IniPath.c_str());
+    WritePrivateProfileStringW(L"launcher", L"nick", NickText().c_str(), g.IniPath.c_str());
     WritePrivateProfileStringW(L"launcher", L"gamedir", g.GameDir.c_str(), g.IniPath.c_str());
     // The server password is intentionally never written to disk.
 }
@@ -286,20 +323,19 @@ void ApplyQuery(const QueryMsg& m)
     Redraw();
 }
 
+void SetPage(Page p);
+
 // ---------------------------------------------------------------- launching
 void BeginLaunch(int idx, const std::wstring& password)
 {
     if (g.Launching || !ValidIdx(idx)) return;
-    const std::wstring nick = GetText(g.EditNick);
-    if (nick.empty()) {
-        SetStatus(L"Set a nickname in Settings first", true);
-        g.Prev = g.Cur;
-        g.Cur = Page::Settings;
-        ShowWindow(g.EditAddr, SW_HIDE);
-        ShowWindow(g.EditSearch, SW_HIDE);
-        ShowWindow(g.EditPass, SW_HIDE);
-        ShowWindow(g.EditNick, SW_SHOW);
-        Redraw();
+    const std::wstring nick = NickText();
+    if (const auto why = CheckNickname(nick); !why.empty()) {
+        SetStatus(std::wstring(why.begin(), why.end()), true); // message is ASCII
+        if (g.Cur != Page::Settings) {
+            g.Prev = g.Cur;
+            SetPage(Page::Settings);
+        }
         return;
     }
     const auto& s = g.Servers[idx];
@@ -314,6 +350,17 @@ void BeginLaunch(int idx, const std::wstring& password)
     if (auto why = ValidateRequest(req); !why.empty()) {
         SetStatus(std::wstring(why.begin(), why.end()), true);
         return;
+    }
+    {
+        LaunchRequest shown = req;
+        if (!shown.Password.empty()) shown.Password = L"***";
+        std::wstring units;
+        wchar_t tmp[8]{};
+        for (wchar_t c : nick) {
+            swprintf(tmp, 8, L"%04X ", static_cast<unsigned>(c));
+            units += tmp;
+        }
+        AppendLog(L"launch nick=[" + nick + L"] utf16=" + units + L"| " + BuildCommandLine(shown));
     }
     SaveSettings();
     g.Launching = true;
@@ -338,6 +385,7 @@ void SetPage(Page p)
 {
     g.Cur = p;
     g.Scroll = 0.0f;
+    g.RemoveArmed = false;
     ApplyEdits();
     SetFocus(g.Hwnd);
     Redraw();
@@ -447,7 +495,14 @@ void OnAction(int act, int param)
     case ActRowHeart: ToggleFavorite(param); break;
     case ActConnect: BeginLaunch(g.DetailIdx, GetText(g.EditPass)); break;
     case ActDetailHeart: ToggleFavorite(g.DetailIdx); break;
-    case ActRemove: RemoveServer(g.DetailIdx); break;
+    case ActRemove:
+        if (g.RemoveArmed) {
+            RemoveServer(g.DetailIdx);
+        } else {
+            g.RemoveArmed = true;
+            SetStatus(L"Click the trash icon again to remove this server", false);
+        }
+        break;
     case ActDetailRefresh: StartDetailQuery(g.DetailIdx); break;
     case ActBrowse: BrowseGameDir(); break;
     case ActFeature: OpenDetail(param); break;
@@ -547,11 +602,12 @@ void PaintBackground(Painter& p)
 
 void PaintSidebar(Painter& p)
 {
-    p.RoundFill(Rc(24, 28, 44, 212), 22, kGlass);
-    p.RoundStroke(Rc(24, 28, 44, 212), 22, Rgb(255, 255, 255, 26));
+    p.RoundFill(Rc(24, 28, 44, 260), 22, kGlass);
+    p.RoundStroke(Rc(24, 28, 44, 260), 22, Rgb(255, 255, 255, 26));
     const bool homeA = g.Cur == Page::Home;
     const bool srvA = (g.Cur == Page::Servers && !g.FavsOnly) || g.Cur == Page::Detail;
     const bool favA = g.Cur == Page::Servers && g.FavsOnly;
+    const bool setA = g.Cur == Page::Settings;
 
     DrawRoundButton(p, 46, 56, 16, ActNavHome, 0, homeA);
     p.IconHome(46, 56, 16, kText);
@@ -559,8 +615,22 @@ void PaintSidebar(Painter& p)
     p.IconList(46, 98, 15, kText);
     DrawRoundButton(p, 46, 140, 16, ActNavFavs, 0, favA);
     p.IconHeart(46, 140, 16, kText, true);
-    DrawRoundButton(p, 46, 212, 16, ActClose, 0);
-    p.IconClose(46, 212, 16, kText);
+    DrawRoundButton(p, 46, 182, 16, ActSettings, 0, setA);
+    p.IconGear(46, 182, 16, kText);
+    DrawRoundButton(p, 46, 256, 16, ActClose, 0);
+    p.IconClose(46, 256, 16, kText);
+
+    // hover label
+    const struct { float Y; int Act; const wchar_t* Label; } items[] = {
+        { 56, ActNavHome, L"Home" }, { 98, ActNavServers, L"Servers" }, { 140, ActNavFavs, L"Favorites" },
+        { 182, ActSettings, L"Settings" }, { 256, ActClose, L"Close" } };
+    for (const auto& it : items) {
+        if (!Hot(it.Act, 0)) continue;
+        const float w = p.Measure(it.Label, 12.0f) + 26.0f;
+        p.RoundFill(Rc(80, it.Y - 14, w, 28), 14, Rgb(32, 30, 46, 245));
+        p.RoundStroke(Rc(80, it.Y - 14, w, 28), 14, Rgb(255, 255, 255, 30));
+        p.TextIn(it.Label, Rc(80, it.Y - 14, w, 28), 12.0f, kText, false, Gdiplus::StringAlignmentCenter);
+    }
 }
 
 void PaintTopBar(Painter& p)
@@ -592,23 +662,33 @@ void PaintTopBar(Painter& p)
         p.Text(tail, x + 8.0f, kBarY - 8.0f, 13.0f, kText, true);
     }
 
-    DrawRoundButton(p, 1148, kBarY, 15, ActMinimize, 0);
-    p.IconMinimize(1148, kBarY, 14, kText);
-
-    // avatar: initial of the nickname
-    DrawRoundButton(p, 1190, kBarY, 16, ActSettings, 1);
-    p.RoundGradient(Rc(1174, kBarY - 16, 32, 32), 16, Rgb(150, 90, 255), Rgb(80, 60, 200), 45.0f);
-    const std::wstring nick = GetText(g.EditNick);
+    // nickname chip (opens Settings) and minimize
+    const std::wstring nick = NickText();
+    const bool nickBad = !CheckNickname(nick).empty();
+    const std::wstring chipText = nick.empty() ? std::wstring(L"Set nickname") : Clip(nick, 18);
+    const float cw = 46.0f + p.Measure(chipText, 12.0f, true) + 10.0f;
+    const RectF chip = Rc(1248.0f - cw, kBarY - 16.0f, cw, 32.0f);
+    p.RoundFill(chip, 16, Hot(ActSettings, 1) ? kGlassHot : kGlass);
+    p.RoundGradient(Rc(chip.X + 4, kBarY - 12.0f, 24, 24), 12, Rgb(150, 90, 255), Rgb(80, 60, 200), 45.0f);
     p.TextIn(nick.empty() ? L"?" : std::wstring(1, static_cast<wchar_t>(std::towupper(nick[0]))),
-             Rc(1174, kBarY - 16, 32, 32), 14.0f, Rgb(255, 255, 255), true, Gdiplus::StringAlignmentCenter);
+             Rc(chip.X + 4, kBarY - 12.0f, 24, 24), 12.0f, Rgb(255, 255, 255), true, Gdiplus::StringAlignmentCenter);
+    if (nickBad) p.Circle(chip.X + 26, kBarY - 9.0f, 4.0f, kRed);
+    p.Text(chipText, chip.X + 38.0f, kBarY - 8.0f, 12.0f, nickBad ? kRed : kText, true);
+    Reg(chip, ActSettings, 1);
 
-    DrawRoundButton(p, 1232, kBarY, 16, ActSettings, 0, g.Cur == Page::Settings);
-    p.IconGear(1232, kBarY, 16, kText);
+    DrawRoundButton(p, chip.X - 26.0f, kBarY, 15, ActMinimize, 0);
+    p.IconMinimize(chip.X - 26.0f, kBarY, 14, kText);
 }
 
-void PaintFooter(Painter& p)
+void PaintToast(Painter& p)
 {
-    p.Text(g.Status, 16.0f, 697.0f, 11.0f, g.StatusErr ? kRed : kDim);
+    if (g.Status.empty() || GetTickCount64() >= g.StatusUntil) return;
+    const float w = std::min(760.0f, p.Measure(g.Status, 13.0f) + 60.0f);
+    const RectF r = Rc((static_cast<float>(kW) - w) / 2.0f, 646.0f, w, 38.0f);
+    p.RoundFill(r, 19, Rgb(30, 28, 42, 245));
+    p.RoundStroke(r, 19, Rgb(255, 255, 255, 34));
+    p.Circle(r.X + 20.0f, r.Y + 19.0f, 4.0f, g.StatusErr ? kRed : kGreen);
+    p.TextIn(g.Status, Rc(r.X + 34.0f, r.Y, r.Width - 48.0f, r.Height), 13.0f, kText, false, Gdiplus::StringAlignmentNear);
 }
 
 // ---------------------------------------------------------------- Home
@@ -804,46 +884,52 @@ void PaintDetail(Painter& p)
     if (!ValidIdx(g.DetailIdx)) return;
     const auto& s = g.Servers[g.DetailIdx];
 
-    const RectF banner = Rc(104, 96, 866, 330);
+    const RectF banner = Rc(104, 96, 866, 230);
     p.RoundGradient(banner, 16, Rgb(86, 56, 110, 200), Rgb(20, 18, 30, 220), 20.0f);
     p.RoundStroke(banner, 16, Rgb(255, 255, 255, 18));
-    DrawRoundButton(p, 940, 120, 14, ActDetailRefresh, 0);
-    p.IconRefresh(940, 120, 13, kText);
 
+    // corner actions
+    DrawRoundButton(p, 906, 122, 14, ActDetailRefresh, 0);
+    p.IconRefresh(906, 122, 13, kText);
+    DrawRoundButton(p, 942, 122, 14, ActRemove, 0, g.RemoveArmed);
+    p.IconTrash(942, 122, 13, g.RemoveArmed ? kRed : kText);
+
+    // identity: tile, name, address, tags
     DrawTile(p, Rc(128, 120, 64, 64), s);
-    DrawPing(p, 128, 198, s);
-    if (s.Info && s.Info->Passworded) p.IconLock(196, 205, 12, kDim);
-    p.Text(Clip(NameOf(s), 52), 128, 226, 22.0f, kText, true);
-
-    std::wstring sub = s.Queried && !s.Online ? L"Offline or not answering queries" : Widen(FormatAddress(s));
-    p.Text(sub, 128, 262, 12.0f, kDim);
-    p.IconUsers(136, 304, 14, kDim);
-    p.Text(PlayersText(s), 152, 295, 14.0f, kText);
-
-    DrawConnectButton(p, Rc(128, 322, 112, 34), ActConnect, 0);
-    p.CircleStroke(264, 339, 17, Rgb(255, 255, 255, 60));
-    p.IconHeart(264, 339, 14, s.Favorite ? kPink : kDim, s.Favorite);
-    Reg(Rc(247, 322, 34, 34), ActDetailHeart);
-    DrawPill(p, kPassPill);
-
-    float tx = 128.0f;
+    p.Text(Clip(NameOf(s), 46), 212, 122, 22.0f, kText, true);
+    p.Text(s.Queried && !s.Online ? std::wstring(L"Offline or not answering queries") : Widen(FormatAddress(s)),
+           212, 154, 12.0f, kDim);
+    float tx = 212.0f;
     for (const auto& t : TagsOf(s)) {
-        DrawChip(p, tx, 380, t);
+        DrawChip(p, tx, 180, t);
         tx += ChipWidth(p, t) + 8.0f;
     }
-    const bool rem = Hot(ActRemove);
-    p.Text(L"Remove from list", 128, 400, 11.0f, rem ? kRed : kDim);
-    Reg(Rc(124, 396, 110, 22), ActRemove);
+
+    // metrics
+    p.IconUsers(136, 222, 14, kDim);
+    p.Text(PlayersText(s), 152, 213, 14.0f, kText);
+    DrawPing(p, 250, 214, s);
+    if (s.Info && s.Info->Passworded) {
+        p.IconLock(330, 221, 12, kDim);
+        p.Text(L"Password required", 342, 214, 12.0f, kDim);
+    }
+
+    // actions
+    DrawConnectButton(p, Rc(128, 256, 112, 34), ActConnect, 0);
+    p.CircleStroke(264, 273, 17, Rgb(255, 255, 255, 60));
+    p.IconHeart(264, 273, 14, s.Favorite ? kPink : kDim, s.Favorite);
+    Reg(Rc(247, 256, 34, 34), ActDetailHeart);
+    DrawPill(p, kPassPill);
 
     // rules
-    p.Text(L"Rules", 104, 442, 14.0f, kText, true);
+    p.Text(L"Rules", 104, 352, 14.0f, kText, true);
     if (!s.Rules) {
-        p.Text(L"Rules unavailable (server did not answer the rules query).", 104, 470, 12.0f, kDim);
+        p.Text(L"Rules unavailable (the server did not answer the rules query).", 104, 382, 12.0f, kDim);
     } else {
         for (std::size_t i = 0; i < s.Rules->size() && i < 6; ++i) {
             const auto& r = (*s.Rules)[i];
             const float cx = 104.0f + static_cast<float>(i % 3) * 294.0f;
-            const float cy = 470.0f + static_cast<float>(i / 3) * 68.0f;
+            const float cy = 380.0f + static_cast<float>(i / 3) * 68.0f;
             p.RoundFill(Rc(cx, cy, 278, 56), 10, kGlass);
             p.Text(Clip(Lower(Widen(r.Name)), 28), cx + 14, cy + 9, 10.0f, kDim);
             p.Text(Clip(Widen(r.Value), 32), cx + 14, cy + 27, 13.0f, kText);
@@ -879,8 +965,8 @@ void PaintDetail(Painter& p)
     y = std::max(y + 16.0f, 450.0f);
     const std::pair<std::wstring, std::wstring> info[] = {
         { L"Address", Widen(FormatAddress(s)) },
-        { L"Language", s.Info ? Clip(Widen(s.Info->Language), 24) : L"\u2014" },
-        { L"Ping", (s.Online && s.PingMs) ? std::to_wstring(*s.PingMs) + L" ms (query round trip)" : L"\u2014" } };
+        { L"Language", s.Info ? Clip(Widen(s.Info->Language), 24) : std::wstring(L"\u2014") },
+        { L"Ping", (s.Online && s.PingMs) ? std::to_wstring(*s.PingMs) + L" ms (query round trip)" : std::wstring(L"\u2014") } };
     for (const auto& kv : info) {
         p.Text(kv.first + L":", 1000, y, 12.0f, kDim);
         p.Text(kv.second, 1062, y, 12.0f, kText);
@@ -891,25 +977,30 @@ void PaintDetail(Painter& p)
 // ---------------------------------------------------------------- Settings
 void PaintSettings(Painter& p)
 {
-    const RectF card = Rc(104, 110, 620, 330);
+    const RectF card = Rc(104, 110, 620, 340);
     p.RoundFill(card, 16, kGlass);
     p.RoundStroke(card, 16, Rgb(255, 255, 255, 18));
     p.Text(L"Settings", 128, 128, 20.0f, kText, true);
+
     p.Text(L"NICKNAME", 128, 158, 10.0f, kDim);
     DrawPill(p, kNickPill);
-    p.Text(L"GAME FOLDER", 128, 232, 10.0f, kDim);
+    const std::wstring nick = NickText();
+    const std::string why = CheckNickname(nick);
+    if (why.empty()) p.Text(L"Looks valid. Sent to the game exactly as: " + nick, 136, 218, 11.0f, kGreen);
+    else p.Text(std::wstring(why.begin(), why.end()), 136, 218, 11.0f, kRed);
+
+    p.Text(L"GAME FOLDER", 128, 244, 10.0f, kDim);
     DrawPill(p, kDirPill);
     p.TextIn(g.GameDir, Rc(kDirPill.X + 16, kDirPill.Y, kDirPill.Width - 32, kDirPill.Height), 12.0f, kText, false, Gdiplus::StringAlignmentNear);
-
     const bool hot = Hot(ActBrowse);
     p.RoundGradient(kBrowseBtn, 17, hot ? Rgb(255, 170, 200) : kPink, hot ? Rgb(255, 185, 160) : kCoral, 0.0f);
     p.TextIn(L"Browse", kBrowseBtn, 13.0f, Rgb(255, 255, 255), false, Gdiplus::StringAlignmentCenter);
     Reg(kBrowseBtn, ActBrowse);
 
-    p.Text(L"Injected on launch, in this order (from the game folder):", 128, 316, 11.0f, kDim);
-    p.Text(L"1. samp.dll    2. samp_ext.dll", 128, 336, 12.0f, kText);
-    p.Text(L"Server passwords are never saved. Saved servers live in servers.txt next to the launcher.", 128, 372, 11.0f, kDim);
-    p.Text(L"Server query ping is a UDP round trip, not the in-game ping.", 128, 392, 11.0f, kDim);
+    p.Text(L"Injected on launch, in this order (from the game folder): samp.dll, then samp_ext.dll", 128, 326, 11.0f, kDim);
+    p.Text(L"Server passwords are never saved. Saved servers live in servers.txt next to the launcher.", 128, 350, 11.0f, kDim);
+    p.Text(L"Every launch writes its exact command line (password hidden) to launcher.log.", 128, 374, 11.0f, kDim);
+    p.Text(L"Ping on server pages is a UDP query round trip, not the in-game ping.", 128, 398, 11.0f, kDim);
 }
 
 // ---------------------------------------------------------------- window
@@ -933,7 +1024,7 @@ void Paint(HWND hwnd)
         }
         PaintTopBar(p);
         PaintSidebar(p);
-        PaintFooter(p);
+        PaintToast(p);
     }
     BitBlt(hdc, 0, 0, kW, kH, mem, 0, 0, SRCCOPY);
     SelectObject(mem, old);
@@ -996,6 +1087,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_TIMER:
         if (wp == kRefreshTimer && !IsIconic(hwnd)) RefreshAll();
+        else if (wp == kToastTimer) {
+            KillTimer(hwnd, kToastTimer);
+            Redraw();
+        }
         return 0;
     case WM_ERASEBKGND:
         return 1;

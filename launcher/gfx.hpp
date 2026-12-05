@@ -246,6 +246,17 @@ public:
         Stroke k(c, 1.8f);
         m_g.DrawArc(&k.pen, cx - 0.38f * s, cy + 0.02f * s, 0.76f * s, 0.7f * s, 180.0f, 180.0f);
     }
+    void IconTrash(float cx, float cy, float s, const Color& c)
+    {
+        Stroke k(c, 1.6f);
+        m_g.DrawLine(&k.pen, cx - 0.42f * s, cy - 0.24f * s, cx + 0.42f * s, cy - 0.24f * s);
+        const PointF lid[4] = { PointF(cx - 0.14f * s, cy - 0.24f * s), PointF(cx - 0.14f * s, cy - 0.42f * s),
+                                PointF(cx + 0.14f * s, cy - 0.42f * s), PointF(cx + 0.14f * s, cy - 0.24f * s) };
+        m_g.DrawLines(&k.pen, lid, 4);
+        const PointF body[4] = { PointF(cx - 0.3f * s, cy - 0.24f * s), PointF(cx - 0.24f * s, cy + 0.42f * s),
+                                 PointF(cx + 0.24f * s, cy + 0.42f * s), PointF(cx + 0.3f * s, cy - 0.24f * s) };
+        m_g.DrawLines(&k.pen, body, 4);
+    }
     void IconLock(float cx, float cy, float s, const Color& c)
     {
         Stroke k(c, 1.5f);

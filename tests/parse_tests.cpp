@@ -74,6 +74,16 @@ int main()
     CHECK(list.size() == 2 && list[0].Favorite && list[1].Port == 7778);
     CHECK(ParseServerFile(SerializeServerFile(list)).size() == 2);
 
+    // nickname rule (assumed SA-MP rule, see store.hpp)
+    CHECK(CheckNickname(L"Tayvon_Morris").empty());
+    CHECK(CheckNickname(L"[CL]Name_1").empty());
+    CHECK(!CheckNickname(L"Tayvon_Morris ").empty());                 // trailing space
+    CHECK(CheckNickname(L"Tayvon_Morris\u00A0").find("U+00A0") != std::string::npos); // non-breaking space is named
+    CHECK(CheckNickname(L"Tayvon_Morris\u00A0").find("position 14") != std::string::npos);
+    CHECK(CheckNickname(L"Tay Von").find("space at position 4") != std::string::npos);
+    CHECK(!CheckNickname(L"ab").empty() && !CheckNickname(L"").empty());
+    CHECK(!CheckNickname(L"abcdefghijklmnopqrstu").empty());          // 21 characters
+
     std::printf(g_failed ? "%d check(s) failed\n" : "all checks passed\n", g_failed);
     return g_failed ? 1 : 0;
 }
