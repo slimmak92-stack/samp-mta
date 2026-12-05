@@ -125,6 +125,26 @@ public:
         RoundPath(p, r, rad);
         m_g.FillPath(&br, &p);
     }
+    // Image scaled into r with rounded corners; `src` (pixels) crops the source when it has a size. alpha 0..255.
+    void ImageRound(Gdiplus::Image* img, const RectF& r, float rad, const RectF& src = RectF(), float alpha = 255.0f)
+    {
+        if (!img) return;
+        Gdiplus::GraphicsPath p;
+        RoundPath(p, r, rad);
+        const auto savedMode = m_g.GetInterpolationMode();
+        m_g.SetClip(&p, Gdiplus::CombineModeReplace);
+        m_g.SetInterpolationMode(Gdiplus::InterpolationModeHighQualityBicubic);
+        Gdiplus::ColorMatrix cm = { 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, alpha / 255.0f, 0, 0, 0, 0, 0, 1 };
+        Gdiplus::ImageAttributes attr;
+        attr.SetColorMatrix(&cm, Gdiplus::ColorMatrixFlagsDefault, Gdiplus::ColorAdjustTypeBitmap);
+        attr.SetWrapMode(Gdiplus::WrapModeTileFlipXY);
+        const float sx = src.Width > 0 ? src.X : 0.0f, sy = src.Width > 0 ? src.Y : 0.0f;
+        const float sw = src.Width > 0 ? src.Width : static_cast<float>(img->GetWidth());
+        const float sh = src.Width > 0 ? src.Height : static_cast<float>(img->GetHeight());
+        m_g.DrawImage(img, r, sx, sy, sw, sh, Gdiplus::UnitPixel, &attr);
+        m_g.SetInterpolationMode(savedMode);
+        m_g.ResetClip();
+    }
     void Circle(float cx, float cy, float rad, const Color& c)
     {
         Gdiplus::SolidBrush b(c);

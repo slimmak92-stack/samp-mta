@@ -70,14 +70,14 @@ void DrawTile(Painter& p, const RectF& r, const RuntimeServer& s)
 void DrawRoundButton(Painter& p, float cx, float cy, float r, int act, int param, bool active = false)
 {
     const bool hot = Hot(act, param);
-    p.Circle(cx, cy, r, active ? Rgb(255, 122, 26, 90) : (hot ? kGlassHot : kGlass));
+    p.Circle(cx, cy, r, active ? Rgb(255, 45, 85, 90) : (hot ? kGlassHot : kGlass));
     Reg(Rc(cx - r, cy - r, r * 2, r * 2), act, param);
 }
 
 void DrawConnectButton(Painter& p, const RectF& r, int act, int param)
 {
     const bool hot = Hot(act, param);
-    p.RoundGradient(r, r.Height / 2, hot ? Rgb(255, 150, 70) : kAccent, hot ? Rgb(255, 120, 150) : kAccent2, 0.0f);
+    p.RoundGradient(r, r.Height / 2, hot ? Rgb(255, 98, 122) : kAccent, hot ? Rgb(235, 52, 96) : kAccent2, 0.0f);
     p.IconPlay(r.X + 24, r.Y + r.Height / 2, 11, kOnAccent);
     p.TextIn(L"Connect", Rc(r.X + 36, r.Y, r.Width - 40, r.Height), 13.0f, kOnAccent, true, Gdiplus::StringAlignmentNear);
     Reg(r, act, param);
@@ -93,79 +93,93 @@ void DrawPill(Painter& p, const RectF& r)
 void PaintBackground(Painter& p)
 {
     p.G().Clear(kBg);
-    p.Glow(1120.0f, 700.0f, 620.0f, 320.0f, Rgb(255, 110, 40, 46));
-    p.Glow(260.0f, 660.0f, 520.0f, 260.0f, Rgb(255, 80, 110, 22));
-    p.Glow(300.0f, 20.0f, 640.0f, 170.0f, Rgb(90, 70, 160, 34));
+    p.Glow(1160.0f, 720.0f, 640.0f, 340.0f, Rgb(255, 30, 80, 48));
+    p.Glow(620.0f, 780.0f, 520.0f, 200.0f, Rgb(160, 20, 60, 26));
+    p.Glow(260.0f, 40.0f, 520.0f, 160.0f, Rgb(40, 70, 170, 26));
+}
+
+void DrawRailButton(Painter& p, float cy, int act, bool active)
+{
+    const RectF r = Rc(12, cy - 20, 40, 40);
+    if (active) {
+        p.RoundFill(r, 10, Rgb(255, 255, 255, 26));
+        p.RoundStroke(r, 10, Rgb(255, 255, 255, 46));
+    } else if (Hot(act, 0)) {
+        p.RoundFill(r, 10, kGlass);
+    }
+    Reg(r, act, 0);
 }
 
 void PaintSidebar(Painter& p)
 {
-    p.RoundFill(Rc(24, 28, 44, 260), 22, kGlass);
-    p.RoundStroke(Rc(24, 28, 44, 260), 22, Rgb(255, 255, 255, 26));
+    p.RoundFill(Rc(0, 0, kRailW, static_cast<float>(kH)), 0, kPanel);
+    p.RoundFill(Rc(kRailW - 1.0f, 0, 1, static_cast<float>(kH)), 0, kLine);
+    logo::DrawBadge(p, Rc(12, 6, 40, 40), 8);
+
     const bool homeA = g.Cur == Page::Home;
     const bool srvA = (g.Cur == Page::Servers && !g.FavsOnly) || g.Cur == Page::Detail;
     const bool favA = g.Cur == Page::Servers && g.FavsOnly;
     const bool setA = g.Cur == Page::Settings;
+    const float ys[] = { 96, 148, 200, 252 };
+    const float closeY = static_cast<float>(kH) - 44.0f;
 
-    DrawRoundButton(p, 46, 56, 16, ActNavHome, 0, homeA);
-    p.IconHome(46, 56, 16, kText);
-    DrawRoundButton(p, 46, 98, 16, ActNavServers, 0, srvA);
-    p.IconList(46, 98, 15, kText);
-    DrawRoundButton(p, 46, 140, 16, ActNavFavs, 0, favA);
-    p.IconHeart(46, 140, 16, kText, true);
-    DrawRoundButton(p, 46, 182, 16, ActSettings, 0, setA);
-    p.IconGear(46, 182, 16, kText);
-    DrawRoundButton(p, 46, 256, 16, ActClose, 0);
-    p.IconClose(46, 256, 16, kText);
+    DrawRailButton(p, ys[0], ActNavHome, homeA);
+    p.IconHome(32, ys[0], 16, homeA ? kText : kDim);
+    DrawRailButton(p, ys[1], ActNavServers, srvA);
+    p.IconList(32, ys[1], 15, srvA ? kText : kDim);
+    DrawRailButton(p, ys[2], ActNavFavs, favA);
+    p.IconHeart(32, ys[2], 16, favA ? kText : kDim, true);
+    DrawRailButton(p, ys[3], ActSettings, setA);
+    p.IconGear(32, ys[3], 16, setA ? kText : kDim);
+    DrawRailButton(p, closeY, ActClose, false);
+    p.IconClose(32, closeY, 16, kDim);
 
     // hover label
     const struct { float Y; int Act; const wchar_t* Label; } items[] = {
-        { 56, ActNavHome, L"Home" }, { 98, ActNavServers, L"Servers" }, { 140, ActNavFavs, L"Favorites" },
-        { 182, ActSettings, L"Settings" }, { 256, ActClose, L"Close" } };
+        { ys[0], ActNavHome, L"Home" }, { ys[1], ActNavServers, L"Servers" }, { ys[2], ActNavFavs, L"Favorites" },
+        { ys[3], ActSettings, L"Settings" }, { closeY, ActClose, L"Close" } };
     for (const auto& it : items) {
         if (!Hot(it.Act, 0)) continue;
         const float w = p.Measure(it.Label, 12.0f) + 26.0f;
-        p.RoundFill(Rc(80, it.Y - 14, w, 28), 14, Rgb(32, 30, 46, 245));
-        p.RoundStroke(Rc(80, it.Y - 14, w, 28), 14, Rgb(255, 255, 255, 30));
-        p.TextIn(it.Label, Rc(80, it.Y - 14, w, 28), 12.0f, kText, false, Gdiplus::StringAlignmentCenter);
+        p.RoundFill(Rc(kRailW + 6, it.Y - 14, w, 28), 8, Rgb(24, 28, 46, 248));
+        p.RoundStroke(Rc(kRailW + 6, it.Y - 14, w, 28), 8, kLine);
+        p.TextIn(it.Label, Rc(kRailW + 6, it.Y - 14, w, 28), 12.0f, kText, false, Gdiplus::StringAlignmentCenter);
     }
 }
 
 void PaintTopBar(Painter& p)
 {
-    logo::DrawWordmark(p, 104.0f, kBarY, 28.0f);
+    p.RoundFill(Rc(kRailW, 0, static_cast<float>(kW) - kRailW, kTopH), 0, kPanel);
+    p.RoundFill(Rc(kRailW, kTopH - 1.0f, static_cast<float>(kW) - kRailW, 1), 0, kLine);
 
-    if (g.Cur == Page::Home) {
-        float x = 250.0f;
-        const std::pair<const wchar_t*, int> links[] = { { L"Home", ActNavHome }, { L"Servers", ActNavServers }, { L"Favorites", ActNavFavs } };
-        for (const auto& l : links) {
-            const float w = p.Measure(l.first, 14.0f, true);
-            const bool active = l.second == ActNavHome;
-            p.Text(l.first, x, kBarY - 9.0f, 14.0f, (active || Hot(l.second)) ? kText : kDim, true);
-            Reg(Rc(x - 6, kBarY - 14, w + 12, 28), l.second);
-            x += w + 36.0f;
-        }
-    } else {
-        DrawRoundButton(p, 222, kBarY, 15, ActBack, 0);
-        p.IconBack(222, kBarY, 14, kText);
-        float x = 250.0f;
-        const float homeW = p.Measure(L"Home", 13.0f);
-        p.Text(L"Home", x, kBarY - 8.0f, 13.0f, Hot(ActNavHome) ? kText : kDim);
-        Reg(Rc(x - 4, kBarY - 12, homeW + 8, 24), ActNavHome);
-        x += homeW + 14.0f;
-        std::wstring tail = g.Cur == Page::Servers ? (g.FavsOnly ? L"Favorites" : L"Servers")
-                          : g.Cur == Page::Settings ? L"Settings"
-                          : (ValidIdx(g.DetailIdx) ? Clip(NameOf(g.Servers[g.DetailIdx]), 60) : L"Server");
-        p.Text(L"\u203A", x - 6.0f, kBarY - 9.0f, 14.0f, kDim);
-        p.Text(tail, x + 8.0f, kBarY - 8.0f, 13.0f, kText, true);
+    if (g.Cur == Page::Detail) {
+        DrawRoundButton(p, kRailW + 34, kTopCy, 14, ActBack, 0);
+        p.IconBack(kRailW + 34, kTopCy, 13, kText);
+    }
+    const struct { const wchar_t* Label; int Act; bool Active; } links[] = {
+        { L"HOME", ActNavHome, g.Cur == Page::Home },
+        { L"SERVERS", ActNavServers, (g.Cur == Page::Servers && !g.FavsOnly) || g.Cur == Page::Detail },
+        { L"FAVORITES", ActNavFavs, g.Cur == Page::Servers && g.FavsOnly },
+        { L"SETTINGS", ActSettings, g.Cur == Page::Settings } };
+    float x = kRailW + 66.0f;
+    for (const auto& l : links) {
+        const float w = p.Measure(l.Label, 12.0f, true);
+        p.Text(l.Label, x, kTopCy - 8.0f, 12.0f, (l.Active || Hot(l.Act, 0)) ? kText : kDim, true);
+        if (l.Active) p.RoundFill(Rc(x, kTopH - 4.0f, w, 2), 1, kAccent);
+        Reg(Rc(x - 8, 6, w + 16, kTopH - 12), l.Act, 0);
+        x += w + 36.0f;
     }
 
-    // nickname chip (opens Settings)
+    // right side, from the window buttons inwards: refresh, logo badge, nickname chip
+    DrawRoundButton(p, 1118.0f, kTopCy, 14, ActRefresh, 1);
+    p.IconRefresh(1118.0f, kTopCy, 13, kText);
+    logo::DrawBadge(p, Rc(1066, 8, 36, 36), 8);
+
     const std::wstring nick = NickText();
     const bool nickBad = !CheckNickname(nick).empty();
     const std::wstring chipText = nick.empty() ? std::wstring(L"Set nickname") : Clip(nick, 18);
     const float cw = 46.0f + p.Measure(chipText, 12.0f, true) + 10.0f;
-    const RectF chip = Rc(1248.0f - cw, kBarY - 12.0f, cw, 32.0f);
+    const RectF chip = Rc(1052.0f - cw, kTopCy - 16.0f, cw, 32.0f);
     p.RoundFill(chip, 16, Hot(ActSettings, 1) ? kGlassHot : kGlass);
     p.RoundGradient(Rc(chip.X + 4, chip.Y + 4, 24, 24), 12, kAccent, kAccent2, 45.0f);
     p.TextIn(nick.empty() ? L"?" : std::wstring(1, static_cast<wchar_t>(std::towupper(nick[0]))),
@@ -178,15 +192,15 @@ void PaintTopBar(Painter& p)
     const bool zoomed = g.Hwnd && IsZoomed(g.Hwnd);
     const struct { int Act; int Glyph; } caption[] = { { ActMinimize, 0 }, { ActMaximize, zoomed ? 2 : 1 }, { ActClose, 3 } };
     for (int i = 0; i < 3; ++i) {
-        const RectF r = Rc(static_cast<float>(kW - 138 + i * 46), 0.0f, 46.0f, 30.0f);
+        const RectF r = Rc(static_cast<float>(kW - 132 + i * 44), 0.0f, 44.0f, kTopH - 1.0f);
         const bool hot = Hot(caption[i].Act, 1), close = caption[i].Glyph == 3;
         if (hot) p.RoundFill(r, 0, close ? Rgb(232, 17, 35) : Rgb(255, 255, 255, 26));
         const Color ink = (hot && close) ? Rgb(255, 255, 255) : kText;
-        const float cx = r.X + 23.0f, cy = 15.0f;
-        if (caption[i].Glyph == 0) p.IconMinimize(cx, cy, 14, ink);
-        else if (caption[i].Glyph == 1) p.IconMaximize(cx, cy, 14, ink);
-        else if (caption[i].Glyph == 2) p.IconRestore(cx, cy, 14, ink);
-        else p.IconClose(cx, cy, 14, ink);
+        const float cx = r.X + 22.0f;
+        if (caption[i].Glyph == 0) p.IconMinimize(cx, kTopCy, 14, ink);
+        else if (caption[i].Glyph == 1) p.IconMaximize(cx, kTopCy, 14, ink);
+        else if (caption[i].Glyph == 2) p.IconRestore(cx, kTopCy, 14, ink);
+        else p.IconClose(cx, kTopCy, 14, ink);
         Reg(r, caption[i].Act, 1);
     }
 }
@@ -203,112 +217,155 @@ void PaintToast(Painter& p)
 }
 
 // ---------------------------------------------------------------- Home
+std::wstring Upper(std::wstring t)
+{
+    if (!t.empty()) CharUpperBuffW(t.data(), static_cast<DWORD>(t.size()));
+    return t;
+}
+
+void DrawCard(Painter& p, const RectF& r, const Color* bar, bool hot)
+{
+    p.RoundFill(r, 10, hot ? Rgb(21, 27, 46) : kCard);
+    p.RoundStroke(r, 10, kLine);
+    if (!bar) return;
+    Gdiplus::GraphicsPath clip;
+    gfx::RoundPath(clip, r, 10);
+    p.G().SetClip(&clip, Gdiplus::CombineModeReplace);
+    Gdiplus::SolidBrush brush(*bar);
+    p.G().FillRectangle(&brush, r.X, r.Y, 4.0f, r.Height);
+    p.G().ResetClip();
+}
+
+void DrawWideButton(Painter& p, const RectF& r, const wchar_t* title, int act, int icon)
+{
+    DrawCard(p, r, nullptr, Hot(act, 0));
+    const float cy = r.Y + r.Height / 2.0f;
+    if (icon == 0) p.IconPlay(r.X + 24, cy, 12, kAccent);
+    else if (icon == 1) p.IconList(r.X + 24, cy, 12, kAccent);
+    else p.IconRefresh(r.X + 24, cy, 13, kAccent);
+    p.Text(title, r.X + 46, cy - 9.0f, 13.0f, kText, true);
+    Reg(r, act, 0);
+}
+
+void DrawActionTile(Painter& p, const RectF& r, const wchar_t* title, const std::wstring& sub, int act, int param, int icon)
+{
+    DrawCard(p, r, nullptr, Hot(act, param));
+    if (icon == 0) p.IconPlay(r.X + 18, r.Y + 22, 9, kAccent);
+    else if (icon == 1) p.IconList(r.X + 18, r.Y + 22, 9, kAccent);
+    else if (icon == 2) p.IconGear(r.X + 18, r.Y + 22, 10, kAccent);
+    else p.IconClose(r.X + 18, r.Y + 22, 10, kAccent);
+    p.Text(title, r.X + 32, r.Y + 14, 11.0f, kText, true);
+    p.TextIn(sub, Rc(r.X + 12, r.Y + 34, r.Width - 22, 20), 11.0f, kDim, false, Gdiplus::StringAlignmentNear);
+    Reg(r, act, param);
+}
+
 void PaintHome(Painter& p)
 {
-    // pill buttons
-    const struct { RectF R; const wchar_t* Title; const wchar_t* Sub; int Act; int Icon; bool Main; } pills[] = {
-        { Rc(104, 124, 330, 62), L"Servers", L"", ActNavServers, 0, true },
-        { Rc(450, 124, 270, 62), L"Add Server", L"Save a server by IP:Port", ActPillAdd, 1, false },
-        { Rc(736, 124, 262, 62), L"Settings", L"Nickname and game folder", ActSettings, 2, false } };
-    for (const auto& pl : pills) {
-        const bool hot = Hot(pl.Act, 0);
-        if (pl.Main) {
-            p.RoundGradient(pl.R, 31, Rgb(255, 122, 26, 110), Rgb(255, 92, 122, 50), 0.0f);
-            p.RoundStroke(pl.R, 31, Rgb(255, 255, 255, 40));
-        } else {
-            p.RoundFill(pl.R, 31, hot ? Rgb(255, 255, 255, 24) : kGlass);
-        }
-        const float cy = pl.R.Y + pl.R.Height / 2;
-        p.Circle(pl.R.X + 33, cy, 20, Rgb(255, 255, 255, pl.Main ? 40 : 22));
-        if (pl.Icon == 0) p.IconPlay(pl.R.X + 33, cy, 16, kText);
-        else if (pl.Icon == 1) p.IconList(pl.R.X + 33, cy, 14, kText);
-        else p.IconGear(pl.R.X + 33, cy, 16, kText);
-        p.Text(pl.Title, pl.R.X + 64, cy - 19, 16.0f, pl.Main ? kText : Rgb(215, 214, 224));
-        std::wstring sub = pl.Sub;
-        if (pl.Main) sub = L"Browse " + std::to_wstring(g.Servers.size()) + L" saved server" + (g.Servers.size() == 1 ? L"" : L"s");
-        p.Text(sub, pl.R.X + 64, cy + 2, 11.0f, kDim);
-        Reg(pl.R, pl.Act, 0);
+    constexpr float kL = 80.0f, kLW = 620.0f; // left column
+    const int hero = HeroIdx();
+    const bool hasHero = ValidIdx(hero);
+    const RuntimeServer* hs = hasHero ? &g.Servers[hero] : nullptr;
+    const std::wstring heroName = hasHero ? NameOf(*hs) : std::wstring(L"");
+
+    // ---- hero card: banner cut from the logo, "PLAY <server>", last played
+    const RectF hr = Rc(kL, 68, kLW, 214);
+    p.RoundFill(hr, 10, kCard);
+    p.RoundStroke(hr, 10, Rgb(255, 45, 85, 120));
+    const RectF banner = Rc(hr.X + 8, hr.Y + 8, hr.Width - 16, 82);
+    logo::DrawBanner(p, banner, 6, 150.0f);
+    p.RoundGradient(banner, 6, Rgb(14, 18, 32, 0), Rgb(14, 18, 32, 200), 90.0f);
+    p.RoundFill(Rc(hr.X, hr.Y + 8, 4, hr.Height - 16), 2, kAccent);
+    if (hasHero) Reg(Rc(hr.X, hr.Y + 94, hr.Width, hr.Height - 94), ActFeatureConnect, hero);
+    else Reg(Rc(hr.X, hr.Y + 94, hr.Width, hr.Height - 94), ActPillAdd, 0);
+    if (Hot(hasHero ? ActFeatureConnect : ActPillAdd, hasHero ? hero : 0)) p.RoundFill(Rc(hr.X + 4, hr.Y + 94, hr.Width - 8, hr.Height - 100), 8, kGlass);
+
+    p.IconPlay(hr.X + 34, hr.Y + 118, 14, kAccent);
+    p.Text(hasHero ? L"PLAY " + Upper(Clip(heroName, 26)) : std::wstring(L"ADD YOUR FIRST SERVER"), hr.X + 54, hr.Y + 102, 26.0f, kText, true);
+    const float wl = p.Measure(L"Welcome back to ", 13.0f);
+    p.Text(L"Welcome back to ", hr.X + 54, hr.Y + 140, 13.0f, kDim);
+    p.Text(kBrandName, hr.X + 54 + wl, hr.Y + 140, 13.0f, kText, true);
+    p.RoundFill(Rc(hr.X + 24, hr.Y + 184, 8, 8), 2, kAccent);
+    std::wstring last = L"No servers saved yet. Use Quick Connect to add one.";
+    if (hasHero) {
+        const bool wasLast = FindServer(g.LastKey) == hero;
+        last = std::wstring(wasLast ? L"Last played: " : L"Busiest server: ") + Clip(heroName, 34) + L" \u2014 " +
+               (hs->Info ? std::to_wstring(hs->Info->Players) + L"/" + std::to_wstring(hs->Info->MaxPlayers) + L" players" : std::wstring(L"not queried yet"));
     }
+    p.Text(last, hr.X + 40, hr.Y + 181, 12.0f, kDim);
+    logo::DrawBadge(p, Rc(hr.X + hr.Width - 76, hr.Y + 112, 56, 56), 12);
 
-    // welcome card
-    const RectF card = Rc(1020, 116, 228, 128);
-    p.RoundFill(card, 10, kGlass);
-    p.RoundStroke(card, 10, Rgb(255, 255, 255, 18));
-    p.Text(L"Welcome", card.X + 16, card.Y + 14, 16.0f, kText, true);
-    p.Text(L"Client: SA-MP 0.3.7 DL R1", card.X + 16, card.Y + 44, 11.0f, kDim);
-    p.Text(L"Saved servers: " + std::to_wstring(g.Servers.size()), card.X + 16, card.Y + 64, 11.0f, kDim);
-    std::size_t favs = 0;
-    for (const auto& s : g.Servers) favs += s.Favorite ? 1 : 0;
-    p.Text(L"Favorites: " + std::to_wstring(favs), card.X + 16, card.Y + 84, 11.0f, kDim);
-
-    // top servers
-    p.Text(L"Top Servers", 104, 288, 16.0f, kText);
-    DrawRoundButton(p, 968, 298, 14, ActRefresh, 0);
-    p.IconRefresh(968, 298, 14, kText);
-
-    const auto top = TopServers(5);
-    if (top.empty()) {
-        p.RoundFill(Rc(104, 326, 880, 240), 14, kGlass);
-        p.TextIn(L"No servers yet. Use Add Server to save one by IP:Port.", Rc(104, 326, 880, 240), 14.0f, kDim, false, Gdiplus::StringAlignmentCenter);
-    } else {
-        const int fi = ValidIdx(g.FeaturedIdx) ? g.FeaturedIdx : top[0];
-        const auto& f = g.Servers[fi];
-        const RectF fc = Rc(104, 326, 560, 240);
-        p.RoundGradient(fc, 14, Rgb(64, 38, 26, 200), Rgb(20, 18, 24, 220), 60.0f);
-        p.RoundStroke(fc, 14, Rgb(255, 255, 255, 20));
-        Reg(fc, ActFeature, fi);
-
-        DrawTile(p, Rc(128, 350, 64, 64), f);
-        p.Text(Clip(NameOf(f), 44), 212, 352, 22.0f, kText, true);
-        std::wstring sub;
-        for (const auto& t : TagsOf(f)) sub += (sub.empty() ? L"" : L" \u00B7 ") + t;
-        p.Text(sub.empty() ? Widen(FormatAddress(f)) : sub, 212, 386, 12.0f, kDim);
-        p.IconUsers(220, 421, 14, kDim);
-        p.Text(PlayersText(f), 234, 412, 14.0f, kText);
-        DrawPing(p, 128, 430, f);
-        if (f.Info && f.Info->Passworded) p.IconLock(190, 437, 12, kDim);
-        DrawConnectButton(p, Rc(128, 500, 112, 34), ActFeatureConnect, fi);
-        p.CircleStroke(264, 517, 17, Rgb(255, 255, 255, 60));
-        p.IconHeart(264, 517, 14, f.Favorite ? kAccent2 : kDim, f.Favorite);
-        Reg(Rc(247, 500, 34, 34), ActRowHeart, fi);
-
-        // right-hand list
-        for (std::size_t n = 0; n < top.size(); ++n) {
-            const int idx = top[n];
-            const auto& s = g.Servers[idx];
-            const RectF rr = Rc(684, 326.0f + 48.0f * static_cast<float>(n), 300, 44);
-            const bool sel = idx == fi;
-            if (sel) p.RoundGradient(rr, 8, Rgb(255, 255, 255, 34), Rgb(255, 255, 255, 10), 0.0f);
-            else if (Hot(ActFeaturePick, idx)) p.RoundFill(rr, 8, kGlass);
-            DrawTile(p, Rc(rr.X + 8, rr.Y + 6, 32, 32), s);
-            p.TextIn(NameOf(s), Rc(rr.X + 50, rr.Y + 4, 240, 18), 12.0f, kText, false, Gdiplus::StringAlignmentNear);
-            p.Text(PlayersText(s), rr.X + 50, rr.Y + 24, 11.0f, kDim);
-            Reg(rr, ActFeaturePick, idx);
-        }
+    // ---- stats card
+    int online = 0, players = 0, queried = 0;
+    for (const auto& s : g.Servers) {
+        queried += s.Queried ? 1 : 0;
+        if (s.Online && s.Info) { ++online; players += s.Info->Players; }
     }
+    const RectF ir = Rc(kL, 298, kLW, 76);
+    DrawCard(p, ir, &kBlue, false);
+    p.Text(kBrandName + L" \u2014 SA-MP 0.3.7 DL R1", ir.X + 24, ir.Y + 14, 14.0f, kText, true);
+    p.IconUsers(ir.X + 30, ir.Y + 52, 13, kDim);
+    p.Text(queried == 0 && !g.Servers.empty() ? std::wstring(L"checking...") : std::to_wstring(players) + L" players", ir.X + 44, ir.Y + 44, 12.0f, kDim);
+    p.Text(std::to_wstring(online) + L"/" + std::to_wstring(g.Servers.size()) + L" servers online", ir.X + 170, ir.Y + 44, 12.0f, kDim);
 
-    // favorites strip
-    p.Text(L"Favorites", 104, 594, 16.0f, kText);
+    // ---- two info cards
+    const RectF addr = Rc(kL, 390, 304, 118), plug = Rc(kL + 316, 390, 304, 118);
+    DrawCard(p, addr, nullptr, Hot(ActPillAdd, 1));
+    p.IconList(addr.X + 24, addr.Y + 28, 12, kAccent);
+    p.Text(L"ADD SERVER", addr.X + 44, addr.Y + 18, 15.0f, kText, true);
+    p.Text(L"Save a server by IP:Port and connect in one click.", addr.X + 20, addr.Y + 84, 11.0f, kDim);
+    Reg(addr, ActPillAdd, 1);
+    DrawCard(p, plug, nullptr, Hot(ActSettings, 2));
+    p.IconGear(plug.X + 24, plug.Y + 28, 13, kAccent);
+    p.Text(L"PLUGINS", plug.X + 44, plug.Y + 18, 15.0f, kText, true);
+    const auto state = [](const fs::path& asi, bool on) { return asi.empty() ? L"not found" : on ? L"ready" : L"off"; };
+    p.Text(std::wstring(L"MoonLoader: ") + state(g.Inv.MoonAsi, g.Plug.MoonLoader), plug.X + 20, plug.Y + 56, 11.0f, kDim);
+    p.Text(std::wstring(L"ModLoader: ") + state(g.Inv.ModAsi, g.Plug.ModLoader) + L"  \u00B7  mode " + Widen(LoadModeName(g.Plug.Mode)), plug.X + 20, plug.Y + 76, 11.0f, kDim);
+    Reg(plug, ActSettings, 2);
+
+    // ---- bottom action tiles
+    const float tw = (kLW - 3 * 12.0f) / 4.0f;
+    const auto tile = [&](int i) { return Rc(kL + static_cast<float>(i) * (tw + 12.0f), 612, tw, 64); };
+    DrawActionTile(p, tile(0), L"PLAY NOW", hasHero ? L"Connect to " + Clip(heroName, 14) : std::wstring(L"Add a server first"),
+                   hasHero ? ActFeatureConnect : ActPillAdd, hasHero ? hero : 0, 0);
+    DrawActionTile(p, tile(1), L"SERVERS", std::to_wstring(g.Servers.size()) + (g.Servers.size() == 1 ? L" saved server" : L" saved servers"), ActNavServers, 0, 1);
+    DrawActionTile(p, tile(2), L"SETTINGS", L"Nickname and folder", ActSettings, 3, 2);
+    DrawActionTile(p, tile(3), L"QUIT", L"Exit launcher", ActClose, 2, 3);
+    p.Text(kBrandName + L" \u2014 made for the community", kL, 690, 12.0f, kDim);
+
+    // ---- middle column: shortcuts
+    DrawWideButton(p, Rc(714, 68, 250, 46), L"QUICK CONNECT", ActPillAdd, 0);
+    DrawWideButton(p, Rc(714, 126, 250, 46), L"SERVER BROWSER", ActNavServers, 1);
+    DrawWideButton(p, Rc(714, 184, 250, 46), L"REFRESH", ActRefresh, 2);
+
+    // ---- right column: favorites
+    const RectF fr = Rc(980, 68, 284, 618);
+    DrawCard(p, fr, nullptr, false);
+    p.IconHeart(1002, 92, 12, kAccent, true);
+    p.Text(L"FAVORITES", 1018, 84, 11.0f, kDim, true);
     int shown = 0;
-    for (int i = 0; i < static_cast<int>(g.Servers.size()) && shown < 4; ++i) {
+    for (int i = 0; i < static_cast<int>(g.Servers.size()) && shown < 9; ++i) {
         const auto& s = g.Servers[i];
         if (!s.Favorite) continue;
-        const RectF c = Rc(104.0f + 264.0f * static_cast<float>(shown), 626, 250, 56);
-        p.RoundFill(c, 10, Hot(ActFeature, i) ? kGlassHot : kGlass);
-        DrawTile(p, Rc(c.X + 10, c.Y + 12, 32, 32), s);
-        p.TextIn(NameOf(s), Rc(c.X + 52, c.Y + 8, 188, 20), 12.0f, kText, false, Gdiplus::StringAlignmentNear);
-        p.Text(PlayersText(s), c.X + 52, c.Y + 30, 11.0f, kDim);
-        Reg(c, ActFeature, i);
+        const RectF row = Rc(992, 112.0f + 58.0f * static_cast<float>(shown), 260, 54);
+        if (Hot(ActFeature, i)) p.RoundFill(row, 8, kGlass);
+        p.TextIn(NameOf(s), Rc(row.X + 10, row.Y + 6, row.Width - 20, 20), 13.0f, kText, true, Gdiplus::StringAlignmentNear);
+        p.Text((s.Info ? PlayersText(s) + L" players" : std::wstring(L"not queried")) + L"  \u00B7  " + Widen(FormatAddress(s)), row.X + 10, row.Y + 30, 11.0f, kDim);
+        p.RoundFill(Rc(row.X, row.Y + row.Height, row.Width, 1), 0, kLine);
+        Reg(row, ActFeature, i);
         ++shown;
     }
-    if (shown == 0) p.Text(L"No favorites yet. Press the heart on a server to pin it here.", 104, 632, 12.0f, kDim);
+    if (shown == 0) {
+        p.Text(L"No favorites yet.", 1000, 120, 12.0f, kText, true);
+        p.Text(L"Press the heart on a server", 1000, 142, 11.0f, kDim);
+        p.Text(L"to pin it here.", 1000, 160, 11.0f, kDim);
+    }
 }
 
 // ---------------------------------------------------------------- Servers
 void PaintServerRow(Painter& p, const RuntimeServer& s, int idx, const RectF& r)
 {
     const bool hot = Hot(ActRowOpen, idx) || Hot(ActRowHeart, idx);
-    if (hot) p.RoundGradient(r, 8, Rgb(96, 56, 34, 170), Rgb(40, 32, 34, 70), 0.0f);
+    if (hot) p.RoundGradient(r, 8, Rgb(90, 22, 44, 170), Rgb(26, 30, 48, 70), 0.0f);
 
     DrawTile(p, Rc(r.X + 12, r.Y + 7, 24, 24), s);
     const bool locked = s.Info && s.Info->Passworded;
@@ -396,7 +453,7 @@ void PaintDetail(Painter& p)
     const auto& s = g.Servers[g.DetailIdx];
 
     const RectF banner = Rc(104, 96, 866, 230);
-    p.RoundGradient(banner, 16, Rgb(78, 44, 26, 200), Rgb(20, 18, 24, 220), 20.0f);
+    p.RoundGradient(banner, 16, Rgb(62, 18, 36, 200), Rgb(14, 18, 32, 220), 20.0f);
     p.RoundStroke(banner, 16, Rgb(255, 255, 255, 18));
 
     // corner actions
@@ -567,7 +624,7 @@ void PaintSettings(Painter& p)
     DrawPill(p, kDirPill);
     p.TextIn(g.GameDir, Rc(kDirPill.X + 16, kDirPill.Y, kDirPill.Width - 32, kDirPill.Height), 12.0f, kText, false, Gdiplus::StringAlignmentNear);
     const bool hot = Hot(ActBrowse);
-    p.RoundGradient(kBrowseBtn, 17, hot ? Rgb(255, 150, 70) : kAccent, hot ? Rgb(255, 120, 150) : kAccent2, 0.0f);
+    p.RoundGradient(kBrowseBtn, 17, hot ? Rgb(255, 98, 122) : kAccent, hot ? Rgb(235, 52, 96) : kAccent2, 0.0f);
     p.TextIn(L"Browse", kBrowseBtn, 13.0f, kOnAccent, true, Gdiplus::StringAlignmentCenter);
     Reg(kBrowseBtn, ActBrowse);
 

@@ -1,7 +1,10 @@
 # samp-mta launcher
 
-A FiveM-style launcher for SA-MP 0.3.7 DL R1: dark UI with an orange accent, a server browser with live queries,
-favorites, and MoonLoader / ModLoader support. Windows 10 and 11, x86.
+A launcher for SA-MP 0.3.7 DL R1 styled after the MTA:RG launcher: navy UI with a crimson accent, icon rail, top nav, a "PLAY"
+hero card, live server queries, favorites, and MoonLoader / ModLoader support. Windows 10 and 11, x86.
+
+The logo is `assets/logo.png`, embedded in the exe. Replace the file and rebuild to change it; `python assets/make_icon.py` rebuilds the
+.exe icon from it.
 
 ## Build
 
@@ -42,7 +45,7 @@ injected file must be a 32-bit DLL, and each launch logs what it decided to `lau
     launcher/window.cpp   window procedure, resize / DPI, edit controls
     launcher/gfx.hpp      GDI+ painter, icons, font selection
     launcher/theme.hpp    palette and layout
-    launcher/logo.hpp     logo and window icon
+    launcher/logo.hpp     logo picture (embedded resource), fallback mark, window icon
     launcher/plugins.*    MoonLoader / ModLoader detection and policy (pure)
     launcher/launch.*     process start and DLL injection
-    assets/make_icon.py   regenerates assets/launcher.ico
+    assets/logo.png       the logo; assets/make_icon.py turns it into assets/launcher.ico

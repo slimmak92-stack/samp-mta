@@ -36,7 +36,7 @@ enum class Page { Home, Servers, Detail, Settings };
 enum Act {
     ActNone = 0, ActNavHome, ActNavServers, ActNavFavs, ActClose, ActMinimize, ActMaximize, ActBack, ActSettings,
     ActRefresh, ActAddrGo, ActAddrFav, ActFilter, ActRowOpen, ActRowHeart, ActConnect, ActDetailHeart,
-    ActRemove, ActDetailRefresh, ActBrowse, ActFeature, ActFeatureConnect, ActFeaturePick, ActPillAdd,
+    ActRemove, ActDetailRefresh, ActBrowse, ActFeature, ActFeatureConnect, ActPillAdd,
     ActPluginMode, ActToggleMoon, ActToggleMod, ActRescan
 };
 
@@ -71,7 +71,8 @@ struct App {
     std::vector<RuntimeServer> Servers;
     Page Cur = Page::Home, Prev = Page::Home;
     bool FavsOnly = false, OnlyOnline = false;
-    int DetailIdx = -1, FeaturedIdx = -1;
+    int DetailIdx = -1;
+    std::string LastKey; // "host:port" of the server launched last, saved in launcher.ini
     float Scroll = 0.0f, MaxScroll = 0.0f;
     std::vector<Region> Regions; // logical coordinates
     int HoverAct = 0, HoverParam = 0;
@@ -102,6 +103,8 @@ void SaveSettings();
 void SaveServers();
 std::vector<int> BuildVisible();
 std::vector<int> TopServers(std::size_t limit);
+int FindServer(const std::string& key); // index of a saved server, -1 if absent
+int HeroIdx();                          // last played server if it is still saved, else the busiest one, else -1
 void Reg(const RectF& r, int act, int param = 0);
 const Region* HitAt(float x, float y);
 bool Hot(int act, int param = 0);

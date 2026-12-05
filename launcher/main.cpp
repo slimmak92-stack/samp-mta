@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "logo.hpp"
 
 #include <commctrl.h>
 
@@ -25,6 +26,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     g.FontsDir = dir / L"fonts";
     g.GameDir = ReadIni(L"gamedir", dir.c_str());
     g.Fonts.Init(ReadIni(L"font", L""), g.FontsDir);
+    logo::Load(inst); // false = the drawn fallback mark is used
     LoadSettings();
     RescanPlugins();
 
@@ -52,6 +54,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int show)
     NetShutdown();
     CoUninitialize();
     g.Fonts.Reset(); // GDI+ objects must go before GdiplusShutdown
+    logo::Unload();
     Gdiplus::GdiplusShutdown(token);
     return static_cast<int>(m.wParam);
 }

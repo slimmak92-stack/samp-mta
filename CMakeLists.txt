@@ -29,7 +29,7 @@ target_link_libraries(launch_core PUBLIC pure_core ws2_32)
 add_executable(launcher WIN32
   launcher/main.cpp launcher/app.cpp launcher/pages.cpp launcher/window.cpp
   launcher/launcher.rc launcher/launcher.manifest)
-target_link_libraries(launcher PRIVATE launch_core gdiplus comctl32 shell32 ole32 user32 gdi32 dwmapi)
+target_link_libraries(launcher PRIVATE launch_core gdiplus comctl32 shell32 ole32 user32 gdi32 dwmapi shlwapi)
 set_target_properties(launcher PROPERTIES OUTPUT_NAME "launcher")
 
 add_library(samp_ext SHARED ext/samp_ext.cpp)

@@ -121,6 +121,8 @@ void LoadSettings()
     g.Plug.Mode = ParseLoadMode(mode, LoadMode::Auto);
     g.Plug.MoonLoader = ReadIni(L"moonloader", L"1", L"plugins") != L"0";
     g.Plug.ModLoader = ReadIni(L"modloader", L"1", L"plugins") != L"0";
+    std::string last;
+    if (WideToAscii(ReadIni(L"last", L""), last)) g.LastKey = last;
 }
 
 void RescanPlugins()
@@ -137,6 +139,7 @@ void SaveSettings()
     WritePrivateProfileStringW(L"plugins", L"mode", std::wstring(mode, mode + std::strlen(mode)).c_str(), g.IniPath.c_str());
     WritePrivateProfileStringW(L"plugins", L"moonloader", g.Plug.MoonLoader ? L"1" : L"0", g.IniPath.c_str());
     WritePrivateProfileStringW(L"plugins", L"modloader", g.Plug.ModLoader ? L"1" : L"0", g.IniPath.c_str());
+    WritePrivateProfileStringW(L"launcher", L"last", Widen(g.LastKey).c_str(), g.IniPath.c_str());
     // The server password is intentionally never written to disk.
 }
 
@@ -184,6 +187,22 @@ std::vector<int> TopServers(std::size_t limit)
     std::stable_sort(v.begin(), v.end(), [](int a, int b) { return PlayersOf(g.Servers[a]) > PlayersOf(g.Servers[b]); });
     if (v.size() > limit) v.resize(limit);
     return v;
+}
+
+int FindServer(const std::string& key)
+{
+    const auto parsed = ParseAddress(key);
+    if (!parsed) return -1;
+    for (int i = 0; i < static_cast<int>(g.Servers.size()); ++i)
+        if (SameServer(g.Servers[i], *parsed)) return i;
+    return -1;
+}
+
+int HeroIdx()
+{
+    if (const int last = FindServer(g.LastKey); last >= 0) return last;
+    const auto top = TopServers(1);
+    return top.empty() ? -1 : top[0];
 }
 
 // ---------------------------------------------------------------- regions / hover
@@ -285,6 +304,7 @@ void BeginLaunch(int idx, const std::wstring& password)
         SetStatus(std::wstring(why.begin(), why.end()), true);
         return;
     }
+    g.LastKey = FormatAddress(s);
     SaveSettings();
     g.Launching = true;
     SetStatus(L"Starting game...", false);
@@ -347,7 +367,6 @@ void RemoveServer(int idx)
     if (!ValidIdx(idx)) return;
     g.Servers.erase(g.Servers.begin() + idx);
     g.DetailIdx = -1;
-    g.FeaturedIdx = -1;
     SaveServers();
     SetPage(Page::Servers);
 }
@@ -435,7 +454,6 @@ void OnAction(int act, int param)
     case ActBrowse: BrowseGameDir(); break;
     case ActFeature: OpenDetail(param); break;
     case ActFeatureConnect: ConnectOrOpen(param); break;
-    case ActFeaturePick: g.FeaturedIdx = param; Redraw(); break;
     case ActPillAdd: g.FavsOnly = false; SetPage(Page::Servers); SetFocus(g.EditAddr); break;
     case ActPluginMode:
         g.Plug.Mode = param == 1 ? LoadMode::Inject : param == 2 ? LoadMode::Off : LoadMode::Auto;
