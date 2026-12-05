@@ -35,6 +35,8 @@ struct QueryOutcome {
     std::optional<std::vector<PlayerEntry>> Players; // only when detailed
     std::optional<std::vector<RuleEntry>> Rules;     // only when detailed
 };
+// Resolves a host name or literal to a dotted IPv4 string (needs NetStartup first).
+std::optional<std::string> ResolveIpv4(const std::string& host);
 bool NetStartup();
 void NetShutdown();
 QueryOutcome QueryServer(const std::string& host, std::uint16_t port, bool detailed);

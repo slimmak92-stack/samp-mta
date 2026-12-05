@@ -26,4 +26,5 @@ std::string ValidateRequest(const LaunchRequest& req);
 std::wstring BuildCommandLine(const LaunchRequest& req);
 
 // Returns empty string on success, otherwise the failure reason.
-std::string LaunchGame(const LaunchRequest& req, const BuildConfig& cfg);
+// usedCommandLine (optional) receives the exact command line that was used, with the password hidden.
+std::string LaunchGame(const LaunchRequest& req, const BuildConfig& cfg, std::wstring* usedCommandLine = nullptr);

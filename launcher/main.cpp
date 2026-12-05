@@ -154,6 +154,17 @@ std::wstring NickText()
     return t.substr(a);
 }
 
+std::wstring Utf16Units(const std::wstring& t)
+{
+    std::wstring out;
+    wchar_t tmp[8]{};
+    for (wchar_t c : t) {
+        swprintf(tmp, 8, L"%04X ", static_cast<unsigned>(c));
+        out += tmp;
+    }
+    return out;
+}
+
 void AppendLog(const std::wstring& line)
 {
     SYSTEMTIME t;
@@ -351,23 +362,15 @@ void BeginLaunch(int idx, const std::wstring& password)
         SetStatus(std::wstring(why.begin(), why.end()), true);
         return;
     }
-    {
-        LaunchRequest shown = req;
-        if (!shown.Password.empty()) shown.Password = L"***";
-        std::wstring units;
-        wchar_t tmp[8]{};
-        for (wchar_t c : nick) {
-            swprintf(tmp, 8, L"%04X ", static_cast<unsigned>(c));
-            units += tmp;
-        }
-        AppendLog(L"launch nick=[" + nick + L"] utf16=" + units + L"| " + BuildCommandLine(shown));
-    }
     SaveSettings();
     g.Launching = true;
     SetStatus(L"Starting game...", false);
     HWND hwnd = g.Hwnd;
     std::thread([hwnd, req = std::move(req)] {
-        auto* result = new std::string(LaunchGame(req, kBuild));
+        std::wstring used;
+        auto* result = new std::string(LaunchGame(req, kBuild, &used));
+        AppendLog(L"launch nick=[" + req.Nickname + L"] utf16=" + Utf16Units(req.Nickname) + L"| " + used +
+                  L" | result=" + (result->empty() ? std::wstring(L"ok") : std::wstring(result->begin(), result->end())));
         if (!PostMessageW(hwnd, WM_LAUNCH_DONE, 0, reinterpret_cast<LPARAM>(result))) delete result;
     }).detach();
 }

@@ -77,6 +77,15 @@ bool Exchange(SOCKET s, const sockaddr_in& to, char opcode, int timeoutMs,
 
 } // namespace
 
+std::optional<std::string> ResolveIpv4(const std::string& host)
+{
+    sockaddr_in a{};
+    if (!Resolve(host, 0, a)) return std::nullopt;
+    char buf[INET_ADDRSTRLEN]{};
+    if (!inet_ntop(AF_INET, &a.sin_addr, buf, sizeof(buf))) return std::nullopt;
+    return std::string(buf);
+}
+
 bool NetStartup()
 {
     WSADATA d{};

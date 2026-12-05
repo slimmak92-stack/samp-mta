@@ -1,4 +1,5 @@
 #include "launch.hpp"
+#include "query.hpp"
 #include "store.hpp"
 
 #include <windows.h>
@@ -71,15 +72,30 @@ std::string ValidateRequest(const LaunchRequest& r)
 
 std::wstring BuildCommandLine(const LaunchRequest& r)
 {
-    std::wstring cl = L"\"" + (r.GameDir / L"gta_sa.exe").wstring() + L"\" -c -h " + r.Host +
-                      L" -p " + r.Port + L" -n " + r.Nickname;
+    // Argument order copied from the reference launcher (open.mp launcher 1.7.0, injector.rs):
+    // -c -n <name> -h <ip> -p <port> [-z <password>]. The nickname must not be the last token.
+    std::wstring cl = L"\"" + (r.GameDir / L"gta_sa.exe").wstring() + L"\" -c -n " + r.Nickname +
+                      L" -h " + r.Host + L" -p " + r.Port;
     if (!r.Password.empty()) cl += L" -z " + r.Password;
     return cl;
 }
 
-std::string LaunchGame(const LaunchRequest& req, const BuildConfig& cfg)
+std::string LaunchGame(const LaunchRequest& reqIn, const BuildConfig& cfg, std::wstring* usedCommandLine)
 {
-    if (auto why = ValidateRequest(req); !why.empty()) return why;
+    if (auto why = ValidateRequest(reqIn); !why.empty()) return why;
+
+    // The reference launcher passes the game an IPv4 address instead of a host name (its source says
+    // the game truncates hyphenated hosts). Falls back to the typed host if resolution fails.
+    LaunchRequest req = reqIn;
+    {
+        const std::string narrow(req.Host.begin(), req.Host.end());
+        if (const auto ip = ResolveIpv4(narrow)) req.Host.assign(ip->begin(), ip->end());
+    }
+    if (usedCommandLine) {
+        LaunchRequest shown = req;
+        if (!shown.Password.empty()) shown.Password = L"***";
+        *usedCommandLine = BuildCommandLine(shown);
+    }
 
     std::error_code ec;
     const fs::path exe = req.GameDir / L"gta_sa.exe";
@@ -102,13 +118,18 @@ std::string LaunchGame(const LaunchRequest& req, const BuildConfig& cfg)
     PROCESS_INFORMATION pi{};
     if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED,
                         nullptr, req.GameDir.c_str(), &si, &pi))
-        return "CreateProcess failed: " + std::to_string(GetLastError());
+    {
+        const DWORD err = GetLastError();
+        if (err == ERROR_ACCESS_DENIED || err == ERROR_ELEVATION_REQUIRED)
+            return "Windows denied access to the game: run the launcher as administrator";
+        return "CreateProcess failed: " + std::to_string(err);
+    }
 
     UniqueHandle process(pi.hProcess), thread(pi.hThread);
     for (const auto& dll : req.Plugins) {
         if (!InjectLibrary(process.get(), dll)) {
             TerminateProcess(process.get(), 1); // never resume a half-set-up game
-            return "injection failed: " + dll.filename().string();
+            return "injection failed: " + dll.filename().string() + " (try running the launcher as administrator)";
         }
     }
     if (ResumeThread(thread.get()) == static_cast<DWORD>(-1)) {
