@@ -295,7 +295,7 @@ void PaintHome(Painter& p)
     const auto tile = [&](int i) { return Rc(kL + static_cast<float>(i) * (tw + 12.0f), 612, tw, 64); };
     DrawActionTile(p, tile(0), L"PLAY NOW", hasHero ? L"Connect to " + Clip(heroName, 14) : std::wstring(L"Add a server first"),
                    hasHero ? ActFeatureConnect : ActPillAdd, hasHero ? hero : 0, 0);
-    DrawActionTile(p, tile(1), L"SERVERS", std::to_wstring(g.Servers.size()) + (g.Servers.size() == 1 ? L" saved server" : L" saved servers"), ActNavServers, 0, 1);
+    DrawActionTile(p, tile(1), L"SERVERS", std::to_wstring(g.Servers.size()) + (g.Servers.size() == 1 ? L" saved server" : L" saved servers"), ActNavServers, 2, 1);
     DrawActionTile(p, tile(2), L"SETTINGS", L"Nickname and folder", ActSettings, 3, 2);
     DrawActionTile(p, tile(3), L"QUIT", L"Exit launcher", ActClose, 2, 3);
     p.Text(kBrandName + L" \u2014 made for the community", kL, 690, 12.0f, kDim);
