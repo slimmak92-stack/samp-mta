@@ -592,7 +592,7 @@ void PaintPlugins(Painter& p)
     p.Text(l1, 768, 394, 11.0f, kDim);
     p.Text(l2, 768, 412, 11.0f, kDim);
 
-    const auto paintFileList = [&](float x, const wchar_t* title, const std::vector<PluginFileItem>& files, int act, const wchar_t* emptyMsg) {
+    const auto paintFileList = [&](float x, const wchar_t* title, const std::vector<PluginFileItem>& files, int& scroll, int act, const wchar_t* emptyMsg) {
         const RectF box = Rc(x, 466, 560, 214);
         p.RoundFill(box, 16, kGlass);
         p.RoundStroke(box, 16, Rgb(255, 255, 255, 18));
@@ -603,19 +603,25 @@ void PaintPlugins(Painter& p)
             return;
         }
         const int maxShow = 5;
-        for (int i = 0; i < static_cast<int>(files.size()) && i < maxShow; ++i) {
+        const int maxScroll = std::max(0, static_cast<int>(files.size()) - maxShow);
+        scroll = std::clamp(scroll, 0, maxScroll);
+        for (int i = 0; i < maxShow && (scroll + i) < static_cast<int>(files.size()); ++i) {
+            const int idx = scroll + i;
             const float ry = 514.0f + 31.0f * static_cast<float>(i);
-            const auto& f = files[static_cast<size_t>(i)];
+            const auto& f = files[static_cast<size_t>(idx)];
             p.RoundFill(Rc(x + 16, ry, 528, 27), 6, Rgb(255, 255, 255, 10));
             p.Text(Clip(f.Name, 44), x + 26, ry + 6, 12.0f, f.Enabled ? kText : kDim);
-            PaintToggle(p, x + 494, ry + 2, f.Enabled, act, i);
+            PaintToggle(p, x + 494, ry + 2, f.Enabled, act, idx);
         }
-        if (static_cast<int>(files.size()) > maxShow) {
-            p.Text(L"+" + std::to_wstring(files.size() - maxShow) + L" more in folder", x + 20, 662, 10.0f, kDim);
+        if (maxScroll > 0) {
+            const float trackH = 150.0f;
+            const float thumbH = std::max(24.0f, trackH * static_cast<float>(maxShow) / static_cast<float>(files.size()));
+            const float thumbY = 514.0f + (trackH - thumbH) * (static_cast<float>(scroll) / static_cast<float>(maxScroll));
+            p.RoundFill(Rc(x + 550, thumbY, 4, thumbH), 2, Rgb(255, 255, 255, 50));
         }
     };
-    paintFileList(104, L"MoonLoader Scripts", inv.MoonFiles, ActToggleMoonFile, L"No .lua / .luac scripts found in moonloader\\");
-    paintFileList(688, L"ModLoader Mods", inv.ModFiles, ActToggleModFile, L"No mods found in modloader\\");
+    paintFileList(104, L"MoonLoader Scripts", inv.MoonFiles, g.MoonScroll, ActToggleMoonFile, L"No .lua / .luac scripts found in moonloader\\");
+    paintFileList(688, L"ModLoader Mods", inv.ModFiles, g.ModScroll, ActToggleModFile, L"No mods found in modloader\\");
 }
 
 void PaintSettings(Painter& p)
@@ -663,7 +669,7 @@ void PaintScene(Painter& p)
     case Page::Home: PaintHome(p); break;
     case Page::Servers: PaintServers(p); break;
     case Page::Detail: PaintDetail(p); break;
-    case Page::Settings: PaintSettings(p); PaintFontNote(p); break;
+    case Page::Settings: PaintSettings(p); break;
     }
     PaintTopBar(p);
     PaintSidebar(p);

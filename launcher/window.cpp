@@ -251,6 +251,16 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (g.Cur == Page::Servers) {
             g.Scroll -= static_cast<float>(GET_WHEEL_DELTA_WPARAM(wp)) / 120.0f * 80.0f;
             Redraw();
+        } else if (g.Cur == Page::Settings) {
+            POINT pt{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+            ScreenToClient(hwnd, &pt);
+            const float lx = ToLogicalX(pt.x), ly = ToLogicalY(pt.y);
+            if (ly >= 466.0f) {
+                const int step = GET_WHEEL_DELTA_WPARAM(wp) > 0 ? -1 : 1;
+                if (lx < 676.0f) g.MoonScroll = std::clamp(g.MoonScroll + step, 0, std::max(0, static_cast<int>(g.Inv.MoonFiles.size()) - 5));
+                else g.ModScroll = std::clamp(g.ModScroll + step, 0, std::max(0, static_cast<int>(g.Inv.ModFiles.size()) - 5));
+                Redraw();
+            }
         }
         return 0;
     case WM_LBUTTONDOWN:
@@ -267,8 +277,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     case WM_LAUNCH_DONE: {
         std::unique_ptr<std::string> result(reinterpret_cast<std::string*>(lp));
         g.Launching = false;
-        if (result->empty()) SetStatus(L"Game started", false);
-        else SetStatus(std::wstring(result->begin(), result->end()), true);
+        if (!result->empty()) SetStatus(std::wstring(result->begin(), result->end()), true);
         return 0;
     }
     case WM_QUERY_DONE: {

@@ -74,6 +74,7 @@ struct App {
     int DetailIdx = -1;
     std::string LastKey; // "host:port" of the server launched last, saved in launcher.ini
     float Scroll = 0.0f, MaxScroll = 0.0f;
+    int MoonScroll = 0, ModScroll = 0;
     std::vector<Region> Regions; // logical coordinates
     int HoverAct = 0, HoverParam = 0;
     std::wstring Status = L"Ready";
