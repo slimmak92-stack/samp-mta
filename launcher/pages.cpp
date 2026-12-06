@@ -70,14 +70,14 @@ void DrawTile(Painter& p, const RectF& r, const RuntimeServer& s)
 void DrawRoundButton(Painter& p, float cx, float cy, float r, int act, int param, bool active = false)
 {
     const bool hot = Hot(act, param);
-    p.Circle(cx, cy, r, active ? Rgb(255, 45, 85, 90) : (hot ? kGlassHot : kGlass));
+    p.Circle(cx, cy, r, active ? Rgb(147, 51, 234, 90) : (hot ? kGlassHot : kGlass));
     Reg(Rc(cx - r, cy - r, r * 2, r * 2), act, param);
 }
 
 void DrawConnectButton(Painter& p, const RectF& r, int act, int param)
 {
     const bool hot = Hot(act, param);
-    p.RoundGradient(r, r.Height / 2, hot ? Rgb(255, 98, 122) : kAccent, hot ? Rgb(235, 52, 96) : kAccent2, 0.0f);
+    p.RoundGradient(r, r.Height / 2, hot ? Rgb(168, 85, 247) : kAccent, hot ? Rgb(126, 34, 206) : kAccent2, 0.0f);
     p.IconPlay(r.X + 24, r.Y + r.Height / 2, 11, kOnAccent);
     p.TextIn(L"Connect", Rc(r.X + 36, r.Y, r.Width - 40, r.Height), 13.0f, kOnAccent, true, Gdiplus::StringAlignmentNear);
     Reg(r, act, param);
@@ -93,8 +93,8 @@ void DrawPill(Painter& p, const RectF& r)
 void PaintBackground(Painter& p)
 {
     p.G().Clear(kBg);
-    p.Glow(1160.0f, 720.0f, 640.0f, 340.0f, Rgb(255, 30, 80, 48));
-    p.Glow(620.0f, 780.0f, 520.0f, 200.0f, Rgb(160, 20, 60, 26));
+    p.Glow(1160.0f, 720.0f, 640.0f, 340.0f, Rgb(147, 51, 234, 48));
+    p.Glow(620.0f, 780.0f, 520.0f, 200.0f, Rgb(109, 40, 217, 26));
     p.Glow(260.0f, 40.0f, 520.0f, 160.0f, Rgb(40, 70, 170, 26));
 }
 
@@ -156,21 +156,8 @@ void PaintTopBar(Painter& p)
         DrawRoundButton(p, kRailW + 34, kTopCy, 14, ActBack, 0);
         p.IconBack(kRailW + 34, kTopCy, 13, kText);
     }
-    const struct { const wchar_t* Label; int Act; bool Active; } links[] = {
-        { L"HOME", ActNavHome, g.Cur == Page::Home },
-        { L"SERVERS", ActNavServers, (g.Cur == Page::Servers && !g.FavsOnly) || g.Cur == Page::Detail },
-        { L"FAVORITES", ActNavFavs, g.Cur == Page::Servers && g.FavsOnly },
-        { L"SETTINGS", ActSettings, g.Cur == Page::Settings } };
-    float x = kRailW + 66.0f;
-    for (const auto& l : links) {
-        const float w = p.Measure(l.Label, 12.0f, true);
-        p.Text(l.Label, x, kTopCy - 8.0f, 12.0f, (l.Active || Hot(l.Act, 0)) ? kText : kDim, true);
-        if (l.Active) p.RoundFill(Rc(x, kTopH - 4.0f, w, 2), 1, kAccent);
-        Reg(Rc(x - 8, 6, w + 16, kTopH - 12), l.Act, 0);
-        x += w + 36.0f;
-    }
 
-    // right side, from the window buttons inwards: refresh, logo badge, nickname chip
+    // right side, from the window buttons inwards: refresh, nickname chip
     DrawRoundButton(p, 1118.0f, kTopCy, 14, ActRefresh, 1);
     p.IconRefresh(1118.0f, kTopCy, 13, kText);
 
@@ -269,11 +256,11 @@ void PaintHome(Painter& p)
     // ---- hero card: banner cut from the logo, "PLAY <server>", last played
     const RectF hr = Rc(kL, 68, kLW, 214);
     p.RoundFill(hr, 10, kCard);
-    p.RoundStroke(hr, 10, Rgb(255, 45, 85, 120));
+    p.RoundStroke(hr, 10, Rgb(147, 51, 234, 120));
     const RectF banner = Rc(hr.X + 8, hr.Y + 8, hr.Width - 16, 82);
     logo::DrawBanner(p, banner, 6, 150.0f);
     p.RoundGradient(banner, 6, Rgb(14, 18, 32, 0), Rgb(14, 18, 32, 200), 90.0f);
-    p.RoundFill(Rc(hr.X, hr.Y + 8, 4, hr.Height - 16), 2, kAccent);
+    p.RoundFill(Rc(hr.X + 4, hr.Y + 12, 3, hr.Height - 24), 1.5f, kAccent);
     if (hasHero) Reg(Rc(hr.X, hr.Y + 94, hr.Width, hr.Height - 94), ActFeatureConnect, hero);
     else Reg(Rc(hr.X, hr.Y + 94, hr.Width, hr.Height - 94), ActPillAdd, 0);
     if (Hot(hasHero ? ActFeatureConnect : ActPillAdd, hasHero ? hero : 0)) p.RoundFill(Rc(hr.X + 4, hr.Y + 94, hr.Width - 8, hr.Height - 100), 8, kGlass);
@@ -364,7 +351,7 @@ void PaintHome(Painter& p)
 void PaintServerRow(Painter& p, const RuntimeServer& s, int idx, const RectF& r)
 {
     const bool hot = Hot(ActRowOpen, idx) || Hot(ActRowHeart, idx);
-    if (hot) p.RoundGradient(r, 8, Rgb(90, 22, 44, 170), Rgb(26, 30, 48, 70), 0.0f);
+    if (hot) p.RoundGradient(r, 8, Rgb(76, 29, 149, 170), Rgb(26, 30, 48, 70), 0.0f);
 
     DrawTile(p, Rc(r.X + 12, r.Y + 7, 24, 24), s);
     const bool locked = s.Info && s.Info->Passworded;
@@ -452,7 +439,7 @@ void PaintDetail(Painter& p)
     const auto& s = g.Servers[g.DetailIdx];
 
     const RectF banner = Rc(104, 96, 866, 230);
-    p.RoundGradient(banner, 16, Rgb(62, 18, 36, 200), Rgb(14, 18, 32, 220), 20.0f);
+    p.RoundGradient(banner, 16, Rgb(59, 24, 110, 200), Rgb(14, 18, 32, 220), 20.0f);
     p.RoundStroke(banner, 16, Rgb(255, 255, 255, 18));
 
     // corner actions
@@ -623,7 +610,7 @@ void PaintSettings(Painter& p)
     DrawPill(p, kDirPill);
     p.TextIn(g.GameDir, Rc(kDirPill.X + 16, kDirPill.Y, kDirPill.Width - 32, kDirPill.Height), 12.0f, kText, false, Gdiplus::StringAlignmentNear);
     const bool hot = Hot(ActBrowse);
-    p.RoundGradient(kBrowseBtn, 17, hot ? Rgb(255, 98, 122) : kAccent, hot ? Rgb(235, 52, 96) : kAccent2, 0.0f);
+    p.RoundGradient(kBrowseBtn, 17, hot ? Rgb(168, 85, 247) : kAccent, hot ? Rgb(126, 34, 206) : kAccent2, 0.0f);
     p.TextIn(L"Browse", kBrowseBtn, 13.0f, kOnAccent, true, Gdiplus::StringAlignmentCenter);
     Reg(kBrowseBtn, ActBrowse);
 
