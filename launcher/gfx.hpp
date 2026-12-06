@@ -51,16 +51,20 @@ struct Stroke {
     }
 };
 
-// Picks the UI font once at start-up. Order: the name from launcher.ini ("font="), then Segoe UI Variable Text
-// (Windows 11), then Segoe UI (Windows 10). *.ttf / *.otf files in the fonts folder next to the launcher are loaded
-// privately, so a font can be shipped with the launcher without installing it.
+// Picks the UI font once at start-up. Order: the name from launcher.ini ("font="), then the embedded HUD_FONT
+// resource (assets/hud.ttf), then Segoe UI Variable Text (Windows 11), then Segoe UI (Windows 10). *.ttf / *.otf
+// files in the fonts folder next to the launcher are also loaded privately.
 class FontSet {
 public:
     void Init(const std::wstring& preferred, const std::filesystem::path& fontsDir)
     {
+        auto ensurePfc = [&]() {
+            if (!m_pfc) m_pfc = std::make_unique<Gdiplus::PrivateFontCollection>();
+        };
+
         std::error_code ec;
         if (!fontsDir.empty() && std::filesystem::is_directory(fontsDir, ec)) {
-            m_pfc = std::make_unique<Gdiplus::PrivateFontCollection>();
+            ensurePfc();
             for (std::filesystem::directory_iterator it(fontsDir, ec), end; !ec && it != end; it.increment(ec)) {
                 std::wstring ext = it->path().extension().wstring();
                 for (auto& c : ext) c = static_cast<wchar_t>(::towlower(c));
@@ -68,15 +72,49 @@ public:
                 m_pfc->AddFontFile(it->path().c_str());
                 AddFontResourceExW(it->path().c_str(), FR_PRIVATE, nullptr); // so plain GDI edit controls can use it too
             }
-            if (m_pfc->GetFamilyCount() == 0) m_pfc.reset();
         }
-        const std::wstring candidates[] = { preferred, L"Segoe UI Variable Text", L"Segoe UI" };
-        for (const auto& name : candidates) {
-            if (name.empty()) continue;
-            if (m_pfc) {
-                auto f = std::make_unique<Gdiplus::FontFamily>(name.c_str(), m_pfc.get());
-                if (f->IsAvailable()) { m_family = std::move(f); m_name = name; return; }
+
+        // Load embedded HUD_FONT (assets/hud.ttf) from resources.
+        if (HRSRC res = FindResourceW(GetModuleHandleW(nullptr), L"HUD_FONT", RT_RCDATA)) {
+            if (HGLOBAL mem = LoadResource(GetModuleHandleW(nullptr), res)) {
+                const void* data = LockResource(mem);
+                const DWORD size = SizeofResource(GetModuleHandleW(nullptr), res);
+                if (data && size) {
+                    ensurePfc();
+                    m_pfc->AddMemoryFont(data, static_cast<INT>(size));
+                    DWORD nFonts = 0;
+                    m_memFont = AddFontMemResourceEx(const_cast<void*>(data), size, nullptr, &nFonts);
+                }
             }
+        }
+
+        if (m_pfc && m_pfc->GetFamilyCount() == 0) m_pfc.reset();
+
+        if (!preferred.empty()) {
+            if (m_pfc) {
+                auto f = std::make_unique<Gdiplus::FontFamily>(preferred.c_str(), m_pfc.get());
+                if (f->IsAvailable()) { m_family = std::move(f); m_name = preferred; return; }
+            }
+            auto f = std::make_unique<Gdiplus::FontFamily>(preferred.c_str());
+            if (f->IsAvailable()) { m_family = std::move(f); m_name = preferred; return; }
+        }
+
+        if (m_pfc && m_pfc->GetFamilyCount() > 0) {
+            INT count = m_pfc->GetFamilyCount();
+            std::vector<Gdiplus::FontFamily> families(static_cast<size_t>(count));
+            INT found = 0;
+            if (m_pfc->GetFamilies(count, families.data(), &found) == Gdiplus::Ok && found > 0) {
+                wchar_t nameBuf[LF_FACESIZE] = {};
+                if (families[0].IsAvailable() && families[0].GetFamilyName(nameBuf) == Gdiplus::Ok) {
+                    m_family.reset(families[0].Clone());
+                    m_name = nameBuf;
+                    return;
+                }
+            }
+        }
+
+        const std::wstring candidates[] = { L"Segoe UI Variable Text", L"Segoe UI" };
+        for (const auto& name : candidates) {
             auto f = std::make_unique<Gdiplus::FontFamily>(name.c_str());
             if (f->IsAvailable()) { m_family = std::move(f); m_name = name; return; }
         }
@@ -84,12 +122,18 @@ public:
         m_name = L"Segoe UI";
     }
     // Must run before GdiplusShutdown: GDI+ objects may not be destroyed after it.
-    void Reset() { m_family.reset(); m_pfc.reset(); }
+    void Reset()
+    {
+        m_family.reset();
+        m_pfc.reset();
+        if (m_memFont) { RemoveFontMemResourceEx(m_memFont); m_memFont = nullptr; }
+    }
     const Gdiplus::FontFamily& Family() const { return *m_family; }
     const std::wstring& Name() const { return m_name; } // for GDI controls
 private:
     std::unique_ptr<Gdiplus::PrivateFontCollection> m_pfc; // must outlive the families made from it
     std::unique_ptr<Gdiplus::FontFamily> m_family;
+    HANDLE m_memFont = nullptr;
     std::wstring m_name = L"Segoe UI";
 };
 
