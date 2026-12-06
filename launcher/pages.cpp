@@ -157,9 +157,7 @@ void PaintTopBar(Painter& p)
         p.IconBack(kRailW + 34, kTopCy, 13, kText);
     }
 
-    // right side, from the window buttons inwards: refresh, nickname chip
-    DrawRoundButton(p, 1118.0f, kTopCy, 14, ActRefresh, 1);
-    p.IconRefresh(1118.0f, kTopCy, 13, kText);
+    // right side, from the window buttons inwards: nickname chip
 
     const std::wstring nick = NickText();
     const bool nickBad = !CheckNickname(nick).empty();
