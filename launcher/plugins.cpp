@@ -93,36 +93,38 @@ PluginInventory ScanGameDir(const fs::path& gameDir)
     };
 
     if (inv.MoonDir) {
-        std::error_code mec;
-        for (fs::directory_iterator it(gameDir / "moonloader", fs::directory_options::skip_permission_denied, mec), end; !mec && it != end; it.increment(mec)) {
-            if (it->is_directory(mec)) continue;
-            std::wstring fn = it->path().filename().wstring();
-            bool enabled = true;
-            std::wstring display = fn;
-            if (endsWithNoCase(fn, L".lua.disabled") || endsWithNoCase(fn, L".luac.disabled")) {
-                enabled = false;
-                display = fn.substr(0, fn.size() - 9); // strip ".disabled"
-            } else if (!endsWithNoCase(fn, L".lua") && !endsWithNoCase(fn, L".luac")) {
-                continue;
+        auto scanMoon = [&](const fs::path& dir, bool enabled) {
+            std::error_code mec;
+            for (fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, mec), end; !mec && it != end; it.increment(mec)) {
+                if (it->is_directory(mec)) continue;
+                std::wstring fn = it->path().filename().wstring();
+                if (endsWithNoCase(fn, L".lua.disabled") || endsWithNoCase(fn, L".luac.disabled")) {
+                    inv.MoonFiles.push_back({ fn.substr(0, fn.size() - 9), it->path(), false });
+                } else if (endsWithNoCase(fn, L".lua") || endsWithNoCase(fn, L".luac")) {
+                    inv.MoonFiles.push_back({ fn, it->path(), enabled });
+                }
             }
-            inv.MoonFiles.push_back({ display, it->path(), enabled });
-        }
+        };
+        scanMoon(gameDir / "moonloader", true);
+        scanMoon(gameDir / "moonloader_disabled", false);
         std::sort(inv.MoonFiles.begin(), inv.MoonFiles.end(), [](const PluginFileItem& a, const PluginFileItem& b) { return a.Name < b.Name; });
     }
 
     if (inv.ModDir) {
-        std::error_code mec;
-        for (fs::directory_iterator it(gameDir / "modloader", fs::directory_options::skip_permission_denied, mec), end; !mec && it != end; it.increment(mec)) {
-            std::wstring fn = it->path().filename().wstring();
-            if (fn == L"." || fn == L".." || endsWithNoCase(fn, L".log") || endsWithNoCase(fn, L".ini")) continue;
-            bool enabled = true;
-            std::wstring display = fn;
-            if (endsWithNoCase(fn, L".disabled")) {
-                enabled = false;
-                display = fn.substr(0, fn.size() - 9);
+        auto scanMod = [&](const fs::path& dir, bool enabled) {
+            std::error_code mec;
+            for (fs::directory_iterator it(dir, fs::directory_options::skip_permission_denied, mec), end; !mec && it != end; it.increment(mec)) {
+                std::wstring fn = it->path().filename().wstring();
+                if (fn == L"." || fn == L".." || fn == L".data" || fn == L".profiles" || endsWithNoCase(fn, L".log") || endsWithNoCase(fn, L".ini")) continue;
+                if (endsWithNoCase(fn, L".disabled")) {
+                    inv.ModFiles.push_back({ fn.substr(0, fn.size() - 9), it->path(), false });
+                } else {
+                    inv.ModFiles.push_back({ fn, it->path(), enabled });
+                }
             }
-            inv.ModFiles.push_back({ display, it->path(), enabled });
-        }
+        };
+        scanMod(gameDir / "modloader", true);
+        scanMod(gameDir / "modloader_disabled", false);
         std::sort(inv.ModFiles.begin(), inv.ModFiles.end(), [](const PluginFileItem& a, const PluginFileItem& b) { return a.Name < b.Name; });
     }
 
@@ -132,12 +134,22 @@ PluginInventory ScanGameDir(const fs::path& gameDir)
 bool TogglePluginFile(const PluginFileItem& item)
 {
     std::error_code ec;
-    fs::path target = item.Path;
+    const fs::path parent = item.Path.parent_path();
+    const std::wstring parentName = parent.filename().wstring();
+    const fs::path gameDir = parent.parent_path();
+    const bool isMoon = (parentName == L"moonloader" || parentName == L"moonloader_disabled");
+    const fs::path activeDir = gameDir / (isMoon ? L"moonloader" : L"modloader");
+    const fs::path disabledDir = gameDir / (isMoon ? L"moonloader_disabled" : L"modloader_disabled");
+
+    fs::path target;
     if (item.Enabled) {
-        target += L".disabled";
+        fs::create_directories(disabledDir, ec);
+        target = disabledDir / item.Path.filename();
     } else {
-        std::wstring s = target.wstring();
-        if (s.size() > 9) target = fs::path(s.substr(0, s.size() - 9));
+        fs::create_directories(activeDir, ec);
+        std::wstring fn = item.Path.filename().wstring();
+        if (fn.size() > 9 && fn.substr(fn.size() - 9) == L".disabled") fn = fn.substr(0, fn.size() - 9);
+        target = activeDir / fn;
     }
     fs::rename(item.Path, target, ec);
     return !ec;

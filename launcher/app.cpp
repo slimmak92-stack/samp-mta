@@ -307,7 +307,6 @@ void BeginLaunch(int idx, const std::wstring& password)
     g.LastKey = FormatAddress(s);
     SaveSettings();
     g.Launching = true;
-    SetStatus(L"Starting game...", false);
     HWND hwnd = g.Hwnd;
     std::thread([hwnd, req = std::move(req), notes = plan.Notes] {
         for (const auto& n : notes) AppendLog(Widen(n));
