@@ -206,7 +206,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_TIMER:
         if (wp == kRefreshTimer && !IsIconic(hwnd)) RefreshAll();
-        else if (wp == 99 && !IsIconic(hwnd) && g.Tab == 0 && logo::AdvanceBannerFrame()) InvalidateRect(hwnd, nullptr, FALSE);
+        else if (wp == 99 && !IsIconic(hwnd) && logo::AdvanceBannerFrame()) InvalidateRect(hwnd, nullptr, FALSE);
         else if (wp == kToastTimer) {
             KillTimer(hwnd, kToastTimer);
             Redraw();
