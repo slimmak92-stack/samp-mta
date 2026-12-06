@@ -19,6 +19,7 @@ struct LaunchRequest {
     std::wstring Port;
     std::wstring Nickname;
     std::wstring Password; // empty = none
+    bool HighPriority = false;
 };
 
 // Pure, checkable without the game. Returns empty string when valid, otherwise the reason.

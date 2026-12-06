@@ -113,6 +113,66 @@ std::wstring ReadIni(const wchar_t* key, const wchar_t* def, const wchar_t* sect
     return buf;
 }
 
+fs::path SampCfgPath()
+{
+    wchar_t docs[MAX_PATH]{};
+    if (SUCCEEDED(SHGetFolderPathW(nullptr, CSIDL_MYDOCUMENTS, nullptr, 0, docs))) {
+        return fs::path(docs) / L"GTA San Andreas User Files" / L"SAMP" / L"sa-mp.cfg";
+    }
+    return {};
+}
+
+void LoadSampCfg()
+{
+    const fs::path p = SampCfgPath();
+    if (p.empty()) return;
+    std::ifstream in(p);
+    if (!in) return;
+    std::string line;
+    while (std::getline(in, line)) {
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        std::string k = line.substr(0, eq), v = line.substr(eq + 1);
+        while (!k.empty() && (k.back() == ' ' || k.back() == '\t')) k.pop_back();
+        while (!v.empty() && (v.front() == ' ' || v.front() == '\t')) v.erase(v.begin());
+        while (!v.empty() && (v.back() == '\r' || v.back() == ' ' || v.back() == '\t')) v.pop_back();
+        if (k == "fpslimit") {
+            try { g.FpsLimit = std::clamp(std::stoi(v), 20, 300); } catch (...) {}
+        } else if (k == "multicore") g.Multicore = (v != "0");
+        else if (k == "directmode") g.DirectMode = (v == "1");
+        else if (k == "audioproxyoff") g.AudioProxyOff = (v == "1");
+        else if (k == "disableheadmove") g.DisableHeadMove = (v == "1");
+    }
+}
+
+void SaveSampCfg()
+{
+    const fs::path p = SampCfgPath();
+    if (p.empty()) return;
+    std::error_code ec;
+    fs::create_directories(p.parent_path(), ec);
+    std::vector<std::string> lines;
+    {
+        std::ifstream in(p);
+        std::string line;
+        while (std::getline(in, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            const size_t eq = line.find('=');
+            std::string k = eq == std::string::npos ? "" : line.substr(0, eq);
+            while (!k.empty() && (k.back() == ' ' || k.back() == '\t')) k.pop_back();
+            if (k == "fpslimit" || k == "multicore" || k == "directmode" || k == "audioproxyoff" || k == "disableheadmove") continue;
+            if (!line.empty()) lines.push_back(line);
+        }
+    }
+    lines.push_back("fpslimit=" + std::to_string(g.FpsLimit));
+    lines.push_back("multicore=" + std::string(g.Multicore ? "1" : "0"));
+    lines.push_back("directmode=" + std::string(g.DirectMode ? "1" : "0"));
+    lines.push_back("audioproxyoff=" + std::string(g.AudioProxyOff ? "1" : "0"));
+    lines.push_back("disableheadmove=" + std::string(g.DisableHeadMove ? "1" : "0"));
+    std::ofstream out(p, std::ios::trunc);
+    for (const auto& l : lines) out << l << "\n";
+}
+
 void LoadSettings()
 {
     std::string mode;
@@ -121,8 +181,10 @@ void LoadSettings()
     g.Plug.Mode = ParseLoadMode(mode, LoadMode::Auto);
     g.Plug.MoonLoader = ReadIni(L"moonloader", L"1", L"plugins") != L"0";
     g.Plug.ModLoader = ReadIni(L"modloader", L"1", L"plugins") != L"0";
+    g.HighPriority = ReadIni(L"highprio", L"0") == L"1";
     std::string last;
     if (WideToAscii(ReadIni(L"last", L""), last)) g.LastKey = last;
+    LoadSampCfg();
 }
 
 void RescanPlugins()
@@ -140,6 +202,7 @@ void SaveSettings()
     WritePrivateProfileStringW(L"plugins", L"moonloader", g.Plug.MoonLoader ? L"1" : L"0", g.IniPath.c_str());
     WritePrivateProfileStringW(L"plugins", L"modloader", g.Plug.ModLoader ? L"1" : L"0", g.IniPath.c_str());
     WritePrivateProfileStringW(L"launcher", L"last", Widen(g.LastKey).c_str(), g.IniPath.c_str());
+    WritePrivateProfileStringW(L"launcher", L"highprio", g.HighPriority ? L"1" : L"0", g.IniPath.c_str());
     // The server password is intentionally never written to disk.
 }
 
@@ -299,6 +362,7 @@ void BeginLaunch(int idx, const std::wstring& password)
     req.Port = std::to_wstring(s.Port);
     req.Nickname = nick;
     req.Password = password;
+    req.HighPriority = g.HighPriority;
 
     if (auto why = ValidateRequest(req); !why.empty()) {
         SetStatus(std::wstring(why.begin(), why.end()), true);
@@ -475,6 +539,22 @@ void OnAction(int act, int param)
         }
         break;
     case ActToggleMod: g.Plug.ModLoader = !g.Plug.ModLoader; SaveSettings(); Redraw(); break;
+    case ActToggleHighPrio: g.HighPriority = !g.HighPriority; SaveSettings(); Redraw(); break;
+    case ActCycleFps: {
+        static constexpr int kFps[] = { 60, 90, 144, 200 };
+        int next = kFps[0];
+        for (int i = 0; i < 4; ++i) {
+            if (g.FpsLimit == kFps[i]) { next = kFps[(i + 1) % 4]; break; }
+        }
+        g.FpsLimit = next;
+        SaveSampCfg();
+        Redraw();
+        break;
+    }
+    case ActToggleMulticore: g.Multicore = !g.Multicore; SaveSampCfg(); Redraw(); break;
+    case ActToggleDirectMode: g.DirectMode = !g.DirectMode; SaveSampCfg(); Redraw(); break;
+    case ActToggleAudioProxy: g.AudioProxyOff = !g.AudioProxyOff; SaveSampCfg(); Redraw(); break;
+    case ActToggleHeadMove: g.DisableHeadMove = !g.DisableHeadMove; SaveSampCfg(); Redraw(); break;
     case ActRescan: RescanPlugins(); SetStatus(L"Game folder rescanned", false); break;
     default: break;
     }

@@ -37,7 +37,8 @@ enum Act {
     ActNone = 0, ActNavHome, ActNavServers, ActNavFavs, ActClose, ActMinimize, ActMaximize, ActBack, ActSettings,
     ActRefresh, ActAddrGo, ActAddrFav, ActFilter, ActRowOpen, ActRowHeart, ActConnect, ActDetailHeart,
     ActRemove, ActDetailRefresh, ActBrowse, ActFeature, ActFeatureConnect, ActPillAdd,
-    ActPluginMode, ActToggleMoon, ActToggleMod, ActRescan, ActToggleMoonFile, ActToggleModFile
+    ActPluginMode, ActToggleMoon, ActToggleMod, ActRescan, ActToggleMoonFile, ActToggleModFile,
+    ActToggleHighPrio, ActCycleFps, ActToggleMulticore, ActToggleDirectMode, ActToggleAudioProxy, ActToggleHeadMove
 };
 
 struct Region { RectF R; int Action; int Param; };
@@ -75,6 +76,12 @@ struct App {
     std::string LastKey; // "host:port" of the server launched last, saved in launcher.ini
     float Scroll = 0.0f, MaxScroll = 0.0f;
     int MoonScroll = 0, ModScroll = 0;
+    bool HighPriority = false;
+    int FpsLimit = 90;
+    bool Multicore = true;
+    bool DirectMode = false;
+    bool AudioProxyOff = false;
+    bool DisableHeadMove = false;
     std::vector<Region> Regions; // logical coordinates
     int HoverAct = 0, HoverParam = 0;
     std::wstring Status = L"Ready";

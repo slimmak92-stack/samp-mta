@@ -89,7 +89,9 @@ std::string LaunchGame(const LaunchRequest& reqIn, const BuildConfig& cfg, std::
     // the game truncates hyphenated hosts). Falls back to the typed host if resolution fails.
     LaunchRequest req = reqIn;
     {
-        const std::string narrow(req.Host.begin(), req.Host.end());
+        const int need = WideCharToMultiByte(CP_UTF8, 0, req.Host.c_str(), -1, nullptr, 0, nullptr, nullptr);
+        std::string narrow(need > 1 ? static_cast<size_t>(need - 1) : 0, '\0');
+        if (need > 1) WideCharToMultiByte(CP_UTF8, 0, req.Host.c_str(), -1, narrow.data(), need, nullptr, nullptr);
         if (const auto ip = ResolveIpv4(narrow)) req.Host.assign(ip->begin(), ip->end());
     }
     if (usedCommandLine) {
@@ -119,7 +121,8 @@ std::string LaunchGame(const LaunchRequest& reqIn, const BuildConfig& cfg, std::
     STARTUPINFOW si{};
     si.cb = sizeof(si);
     PROCESS_INFORMATION pi{};
-    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED,
+    const DWORD flags = CREATE_SUSPENDED | (req.HighPriority ? HIGH_PRIORITY_CLASS : 0);
+    if (!CreateProcessW(exe.c_str(), cmd.data(), nullptr, nullptr, FALSE, flags,
                         nullptr, req.GameDir.c_str(), &si, &pi))
     {
         const DWORD err = GetLastError();

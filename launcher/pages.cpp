@@ -177,7 +177,7 @@ void PaintToast(Painter& p)
 {
     if (g.Status.empty() || GetTickCount64() >= g.StatusUntil) return;
     const float w = std::min(760.0f, p.Measure(g.Status, 13.0f) + 60.0f);
-    const RectF r = Rc((static_cast<float>(kW) - w) / 2.0f, 646.0f, w, 38.0f);
+    const RectF r = Rc((static_cast<float>(kW) - w) / 2.0f, 7.0f, w, 38.0f);
     p.RoundFill(r, 19, Rgb(30, 28, 42, 245));
     p.RoundStroke(r, 19, Rgb(255, 255, 255, 34));
     p.Circle(r.X + 20.0f, r.Y + 19.0f, 4.0f, g.StatusErr ? kRed : kGreen);
@@ -646,10 +646,22 @@ void PaintSettings(Painter& p)
     p.TextIn(L"Browse", kBrowseBtn, 13.0f, kOnAccent, true, Gdiplus::StringAlignmentCenter);
     Reg(kBrowseBtn, ActBrowse);
 
-    p.Text(L"Injected on launch, in this order: samp.dll, samp_ext.dll, then the enabled plugins.", 128, 326, 11.0f, kDim);
-    p.Text(L"Server passwords are never saved. Saved servers live in servers.txt next to the launcher.", 128, 350, 11.0f, kDim);
-    p.Text(L"Every launch writes its exact command line (password hidden) to launcher.log.", 128, 374, 11.0f, kDim);
-    p.Text(L"Ping on server pages is a UDP query round trip, not the in-game ping.", 128, 398, 11.0f, kDim);
+    p.Text(L"FPS & GRAPHICS TWEAKS (sa-mp.cfg)", 128, 314, 10.0f, kDim);
+
+    const RectF fpsBtn = Rc(128, 336, 130, 30);
+    p.RoundFill(fpsBtn, 8, Hot(ActCycleFps) ? kGlassHot : kGlass);
+    p.TextIn(L"FPS Limit: " + std::to_wstring(g.FpsLimit), fpsBtn, 12.0f, kText, true, Gdiplus::StringAlignmentCenter);
+    Reg(fpsBtn, ActCycleFps);
+
+    const auto paintTweak = [&](float x, float y, const wchar_t* label, bool on, int act) {
+        p.Text(label, x, y + 4.0f, 12.0f, kText);
+        PaintToggle(p, x + 116.0f, y, on, act);
+    };
+    paintTweak(284, 338, L"Multicore", g.Multicore, ActToggleMulticore);
+    paintTweak(476, 338, L"High Priority", g.HighPriority, ActToggleHighPrio);
+    paintTweak(128, 384, L"DirectMode", g.DirectMode, ActToggleDirectMode);
+    paintTweak(302, 384, L"AudioProxyOff", g.AudioProxyOff, ActToggleAudioProxy);
+    paintTweak(476, 384, L"NoHeadMove", g.DisableHeadMove, ActToggleHeadMove);
 
     PaintPlugins(p);
 }
