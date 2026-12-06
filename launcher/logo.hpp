@@ -18,35 +18,108 @@ inline std::unique_ptr<Gdiplus::Bitmap>& Picture()
     return bmp;
 }
 
-// Call after GdiplusStartup. False if the resource is absent or does not decode (the fallback mark is used then).
-inline bool Load(HINSTANCE inst)
+inline std::unique_ptr<Gdiplus::Bitmap>& BannerPicture()
 {
-    HRSRC res = FindResourceW(inst, L"LOGO_PNG", RT_RCDATA);
-    if (!res) return false;
+    static std::unique_ptr<Gdiplus::Bitmap> bmp;
+    return bmp;
+}
+
+inline IStream*& BannerStream()
+{
+    static IStream* stream = nullptr;
+    return stream;
+}
+
+inline UINT& BannerFrameCount()
+{
+    static UINT count = 1;
+    return count;
+}
+
+inline UINT& BannerFrameIndex()
+{
+    static UINT idx = 0;
+    return idx;
+}
+
+namespace detail {
+inline std::unique_ptr<Gdiplus::Bitmap> LoadPngResource(HINSTANCE inst, const wchar_t* name)
+{
+    HRSRC res = FindResourceW(inst, name, RT_RCDATA);
+    if (!res) return nullptr;
     HGLOBAL mem = LoadResource(inst, res);
     const void* data = mem ? LockResource(mem) : nullptr;
     const DWORD size = SizeofResource(inst, res);
-    if (!data || !size) return false;
+    if (!data || !size) return nullptr;
     IStream* stream = SHCreateMemStream(static_cast<const BYTE*>(data), size);
-    if (!stream) return false;
+    if (!stream) return nullptr;
     std::unique_ptr<Gdiplus::Bitmap> decoded(Gdiplus::Bitmap::FromStream(stream));
-    bool ok = false;
+    std::unique_ptr<Gdiplus::Bitmap> result;
     if (decoded && decoded->GetLastStatus() == Gdiplus::Ok) {
         // A bitmap decoded from a stream needs that stream for its whole life; a copy does not.
         std::unique_ptr<Gdiplus::Bitmap> copy(decoded->Clone(0, 0, static_cast<INT>(decoded->GetWidth()), static_cast<INT>(decoded->GetHeight()),
                                                               PixelFormat32bppARGB));
-        if (copy && copy->GetLastStatus() == Gdiplus::Ok) {
-            Picture() = std::move(copy);
-            ok = true;
-        }
+        if (copy && copy->GetLastStatus() == Gdiplus::Ok) result = std::move(copy);
     }
     decoded.reset();
     stream->Release();
-    return ok;
+    return result;
+}
+
+inline void LoadGifResource(HINSTANCE inst, const wchar_t* name)
+{
+    HRSRC res = FindResourceW(inst, name, RT_RCDATA);
+    if (!res) return;
+    HGLOBAL mem = LoadResource(inst, res);
+    const void* data = mem ? LockResource(mem) : nullptr;
+    const DWORD size = SizeofResource(inst, res);
+    if (!data || !size) return;
+    IStream* stream = SHCreateMemStream(static_cast<const BYTE*>(data), size);
+    if (!stream) return;
+    std::unique_ptr<Gdiplus::Bitmap> bmp(Gdiplus::Bitmap::FromStream(stream));
+    if (bmp && bmp->GetLastStatus() == Gdiplus::Ok) {
+        UINT dims = bmp->GetFrameDimensionsCount();
+        if (dims > 0) {
+            std::vector<GUID> ids(dims);
+            bmp->GetFrameDimensionsList(ids.data(), dims);
+            UINT frames = bmp->GetFrameCount(&ids[0]);
+            BannerFrameCount() = frames > 0 ? frames : 1;
+        }
+        BannerFrameIndex() = 0;
+        BannerPicture() = std::move(bmp);
+        BannerStream() = stream; // must outlive BannerPicture()
+    } else {
+        stream->Release();
+    }
+}
+} // namespace detail
+
+// Call after GdiplusStartup. False if the logo resource is absent or does not decode (the fallback mark is used then).
+inline bool Load(HINSTANCE inst)
+{
+    Picture() = detail::LoadPngResource(inst, L"LOGO_PNG");
+    detail::LoadGifResource(inst, L"BANNER_GIF");
+    return Picture() != nullptr;
 }
 
 // Must run before GdiplusShutdown.
-inline void Unload() { Picture().reset(); }
+inline void Unload()
+{
+    Picture().reset();
+    BannerPicture().reset();
+    if (BannerStream()) {
+        BannerStream()->Release();
+        BannerStream() = nullptr;
+    }
+}
+
+inline bool AdvanceBannerFrame()
+{
+    if (!BannerPicture() || BannerFrameCount() <= 1) return false;
+    BannerFrameIndex() = (BannerFrameIndex() + 1) % BannerFrameCount();
+    BannerPicture()->SelectActiveFrame(&Gdiplus::FrameDimensionTime, BannerFrameIndex());
+    return true;
+}
 
 // Picture-less fallback first; DrawBadge below picks the picture when there is one.
 // Tile + S centred on (cx, cy), `size` = tile edge in pixels.
@@ -68,13 +141,14 @@ inline void DrawBadge(Painter& p, const gfx::RectF& r, float radius)
     else DrawMark(p, r.X + r.Width / 2.0f, r.Y + r.Height / 2.0f, r.Width);
 }
 
-// A wide strip cut out of the middle of the picture (it holds the lettering), faded by `alpha`. Nothing without a picture.
+// A wide strip cut out of the middle of the banner picture (or logo picture if no banner is set), faded by `alpha`.
 inline void DrawBanner(Painter& p, const gfx::RectF& r, float radius, float alpha)
 {
-    if (!Picture()) return;
-    const float w = static_cast<float>(Picture()->GetWidth()), h = static_cast<float>(Picture()->GetHeight());
+    Gdiplus::Bitmap* bmp = BannerPicture() ? BannerPicture().get() : Picture().get();
+    if (!bmp) return;
+    const float w = static_cast<float>(bmp->GetWidth()), h = static_cast<float>(bmp->GetHeight());
     const float stripH = std::min(h, w * r.Height / r.Width);
-    p.ImageRound(Picture().get(), r, radius, gfx::RectF(0.0f, (h - stripH) * 0.5f, w, stripH), alpha);
+    p.ImageRound(bmp, r, radius, gfx::RectF(0.0f, (h - stripH) * 0.5f, w, stripH), alpha);
 }
 
 // Mark + two-tone wordmark; (x, cy) is the left edge and vertical centre. Returns the right edge.

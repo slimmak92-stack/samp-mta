@@ -136,12 +136,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         g.EditPass = MakeEdit(hwnd, kIdPass, ES_PASSWORD, L"Password (if required)");
         SetWindowTextW(g.EditNick, ReadIni(L"nick", L"").c_str());
 
-        // Borderless but still a normal top-level window: taskbar button, Aero Snap, shadow, Windows 11 rounded corners.
-        const MARGINS shadow{ 1, 1, 1, 1 };
-        DwmExtendFrameIntoClientArea(hwnd, &shadow);
+        // Borderless but still a normal top-level window: taskbar button, Aero Snap, Windows 11 rounded corners.
         const int corner = kDwmRound;
         DwmSetWindowAttribute(hwnd, kDwmCornerPreference, &corner, sizeof(corner));
-        const COLORREF border = RGB(32, 38, 58); // kLine; DWMWA_BORDER_COLOR, Windows 11 only, ignored elsewhere
+        const COLORREF border = 0xFFFFFFFEu; // DWMWA_COLOR_NONE: hide the 1px DWM border (no white edge)
         DwmSetWindowAttribute(hwnd, kDwmBorderColor, &border, sizeof(border));
 
         g.IconBig = logo::MakeIcon(32, g.Fonts.Family());
@@ -152,12 +150,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         UpdateCanvas();
         LayoutEdits();
         SetTimer(hwnd, kRefreshTimer, 30000, nullptr);
+        if (logo::BannerFrameCount() > 1) SetTimer(hwnd, 99, 50, nullptr);
         RefreshAll();
         return 0;
     }
     case WM_NCCALCSIZE:
         if (wp) return 0; // the whole window is client area
         return DefWindowProcW(hwnd, msg, wp, lp);
+    case WM_NCPAINT:
+        return 0;
     case WM_NCHITTEST:
         return HitTest(hwnd, lp);
     case WM_NCLBUTTONDBLCLK:
@@ -205,6 +206,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return 0;
     case WM_TIMER:
         if (wp == kRefreshTimer && !IsIconic(hwnd)) RefreshAll();
+        else if (wp == 99 && !IsIconic(hwnd) && g.Tab == 0 && logo::AdvanceBannerFrame()) InvalidateRect(hwnd, nullptr, FALSE);
         else if (wp == kToastTimer) {
             KillTimer(hwnd, kToastTimer);
             Redraw();
@@ -269,6 +271,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
     }
     case WM_DESTROY:
         KillTimer(hwnd, kRefreshTimer);
+        KillTimer(hwnd, 99);
         SaveSettings();
         SaveServers();
         if (g.EditFont) DeleteObject(g.EditFont);
