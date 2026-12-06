@@ -163,7 +163,7 @@ void PaintTopBar(Painter& p)
     const bool nickBad = !CheckNickname(nick).empty();
     const std::wstring chipText = nick.empty() ? std::wstring(L"Set nickname") : Clip(nick, 18);
     const float cw = 46.0f + p.Measure(chipText, 12.0f, true) + 10.0f;
-    const RectF chip = Rc(1052.0f - cw, kTopCy - 16.0f, cw, 32.0f);
+    const RectF chip = Rc(static_cast<float>(kW) - 24.0f - cw, kTopCy - 16.0f, cw, 32.0f);
     p.RoundFill(chip, 16, Hot(ActSettings, 1) ? kGlassHot : kGlass);
     p.RoundGradient(Rc(chip.X + 4, chip.Y + 4, 24, 24), 12, kAccent, kAccent2, 45.0f);
     p.TextIn(nick.empty() ? L"?" : std::wstring(1, static_cast<wchar_t>(std::towupper(nick[0]))),
@@ -171,22 +171,6 @@ void PaintTopBar(Painter& p)
     if (nickBad) p.Circle(chip.X + 26, chip.Y + 6.0f, 4.0f, kRed);
     p.Text(chipText, chip.X + 38.0f, chip.Y + 8.0f, 12.0f, nickBad ? kRed : kText, true);
     Reg(chip, ActSettings, 1);
-
-    // window controls, flush in the top-right corner
-    const bool zoomed = g.Hwnd && IsZoomed(g.Hwnd);
-    const struct { int Act; int Glyph; } caption[] = { { ActMinimize, 0 }, { ActMaximize, zoomed ? 2 : 1 }, { ActClose, 3 } };
-    for (int i = 0; i < 3; ++i) {
-        const RectF r = Rc(static_cast<float>(kW - 132 + i * 44), 0.0f, 44.0f, kTopH - 1.0f);
-        const bool hot = Hot(caption[i].Act, 1), close = caption[i].Glyph == 3;
-        if (hot) p.RoundFill(r, 0, close ? Rgb(232, 17, 35) : Rgb(255, 255, 255, 26));
-        const Color ink = (hot && close) ? Rgb(255, 255, 255) : kText;
-        const float cx = r.X + 22.0f;
-        if (caption[i].Glyph == 0) p.IconMinimize(cx, kTopCy, 14, ink);
-        else if (caption[i].Glyph == 1) p.IconMaximize(cx, kTopCy, 14, ink);
-        else if (caption[i].Glyph == 2) p.IconRestore(cx, kTopCy, 14, ink);
-        else p.IconClose(cx, kTopCy, 14, ink);
-        Reg(r, caption[i].Act, 1);
-    }
 }
 
 void PaintToast(Painter& p)
