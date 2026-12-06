@@ -530,11 +530,11 @@ void PaintDetail(Painter& p)
 }
 
 // ---------------------------------------------------------------- Settings
-void PaintToggle(Painter& p, float x, float y, bool on, int act)
+void PaintToggle(Painter& p, float x, float y, bool on, int act, int param = 0)
 {
     p.RoundFill(Rc(x, y, 44, 24), 12, on ? kAccent : Rgb(255, 255, 255, 44));
     p.Circle(on ? x + 32.0f : x + 12.0f, y + 12.0f, 9.0f, on ? kOnAccent : kText);
-    Reg(Rc(x - 4, y - 4, 52, 32), act);
+    Reg(Rc(x - 4, y - 4, 52, 32), act, param);
 }
 
 void PaintPluginRow(Painter& p, float y, const wchar_t* title, const std::wstring& detail, const Color& dot)

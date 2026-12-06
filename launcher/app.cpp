@@ -464,14 +464,14 @@ void OnAction(int act, int param)
     case ActToggleMoonFile:
         if (param >= 0 && static_cast<size_t>(param) < g.Inv.MoonFiles.size()) {
             TogglePluginFile(g.Inv.MoonFiles[static_cast<size_t>(param)]);
-            g.Inv = ScanGameDir(DirText());
+            RescanPlugins();
             Redraw();
         }
         break;
     case ActToggleModFile:
         if (param >= 0 && static_cast<size_t>(param) < g.Inv.ModFiles.size()) {
             TogglePluginFile(g.Inv.ModFiles[static_cast<size_t>(param)]);
-            g.Inv = ScanGameDir(DirText());
+            RescanPlugins();
             Redraw();
         }
         break;
