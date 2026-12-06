@@ -15,6 +15,7 @@ namespace {
 // Windows 11 corner preference (DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2). Ignored on Windows 10.
 constexpr DWORD kDwmCornerPreference = 33;
 constexpr int kDwmRound = 2;
+constexpr DWORD kDwmBorderColor = 34;
 constexpr int kResizeBorder = 6;        // logical px at 100% DPI
 constexpr int kMinW = 960, kMinH = 540; // logical px at 100% DPI, same 16:9 as the canvas
 constexpr float kCaptionHeight = 84.0f; // canvas px of the draggable header
@@ -140,6 +141,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         DwmExtendFrameIntoClientArea(hwnd, &shadow);
         const int corner = kDwmRound;
         DwmSetWindowAttribute(hwnd, kDwmCornerPreference, &corner, sizeof(corner));
+        const COLORREF border = RGB(32, 38, 58); // kLine; DWMWA_BORDER_COLOR, Windows 11 only, ignored elsewhere
+        DwmSetWindowAttribute(hwnd, kDwmBorderColor, &border, sizeof(border));
 
         g.IconBig = logo::MakeIcon(32, g.Fonts.Family());
         g.IconSmall = logo::MakeIcon(16, g.Fonts.Family());
@@ -157,6 +160,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         return DefWindowProcW(hwnd, msg, wp, lp);
     case WM_NCHITTEST:
         return HitTest(hwnd, lp);
+    case WM_NCLBUTTONDBLCLK:
+        if (wp == HTCAPTION) {
+            ToggleMaximize();
+            return 0;
+        }
+        return DefWindowProcW(hwnd, msg, wp, lp);
     case WM_GETMINMAXINFO: {
         auto* mmi = reinterpret_cast<MINMAXINFO*>(lp);
         MONITORINFO mi{ sizeof(mi) };
@@ -321,10 +330,21 @@ HWND CreateMainWindow(HINSTANCE inst)
     const int w = static_cast<int>(kW * s), h = static_cast<int>(kH * s);
     const int x = work.left + ((work.right - work.left) - w) / 2, y = work.top + ((work.bottom - work.top) - h) / 2;
 
-    // WS_THICKFRAME / WS_CAPTION / WS_MAXIMIZEBOX keep snapping and the taskbar behaviour; WM_NCCALCSIZE removes the frame.
-    return CreateWindowExW(0, wc.lpszClassName, kWindowTitle,
-                           WS_POPUP | WS_THICKFRAME | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CLIPCHILDREN,
-                           x, y, w, h, nullptr, nullptr, inst, nullptr);
+    // No WS_CAPTION: Windows then has no title bar to draw. WS_THICKFRAME keeps edge resizing and snapping, and
+    // WM_NCCALCSIZE gives the whole window to the client area.
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, kWindowTitle,
+                                WS_POPUP | WS_THICKFRAME | WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_CLIPCHILDREN,
+                                x, y, w, h, nullptr, nullptr, inst, nullptr);
+    if (!hwnd) return nullptr;
+    // Make Windows recompute the non-client area now that the window procedure and DWM settings are in place.
+    SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    RECT win{}, cli{};
+    GetWindowRect(hwnd, &win);
+    GetClientRect(hwnd, &cli);
+    const int dx = (win.right - win.left) - (cli.right - cli.left), dy = (win.bottom - win.top) - (cli.bottom - cli.top);
+    if (dx != 0 || dy != 0) // should never happen; if it does, launcher.log says by how much
+        AppendLog(L"window: non-client area still present, window minus client = " + std::to_wstring(dx) + L"x" + std::to_wstring(dy));
+    return hwnd;
 }
 
 } // namespace app
