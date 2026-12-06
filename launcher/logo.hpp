@@ -24,6 +24,24 @@ inline std::unique_ptr<Gdiplus::Bitmap>& BannerPicture()
     return bmp;
 }
 
+inline IStream*& LogoStream()
+{
+    static IStream* stream = nullptr;
+    return stream;
+}
+
+inline UINT& LogoFrameCount()
+{
+    static UINT count = 1;
+    return count;
+}
+
+inline UINT& LogoFrameIndex()
+{
+    static UINT idx = 0;
+    return idx;
+}
+
 inline IStream*& BannerStream()
 {
     static IStream* stream = nullptr;
@@ -66,7 +84,8 @@ inline std::unique_ptr<Gdiplus::Bitmap> LoadPngResource(HINSTANCE inst, const wc
     return result;
 }
 
-inline void LoadGifResource(HINSTANCE inst, const wchar_t* name)
+inline void LoadGifResource(HINSTANCE inst, const wchar_t* name, std::unique_ptr<Gdiplus::Bitmap>& outBmp,
+                            IStream*& outStream, UINT& outFrames, UINT& outIdx)
 {
     HRSRC res = FindResourceW(inst, name, RT_RCDATA);
     if (!res) return;
@@ -79,15 +98,16 @@ inline void LoadGifResource(HINSTANCE inst, const wchar_t* name)
     std::unique_ptr<Gdiplus::Bitmap> bmp(Gdiplus::Bitmap::FromStream(stream));
     if (bmp && bmp->GetLastStatus() == Gdiplus::Ok) {
         UINT dims = bmp->GetFrameDimensionsCount();
+        outFrames = 1;
         if (dims > 0) {
             std::vector<GUID> ids(dims);
             bmp->GetFrameDimensionsList(ids.data(), dims);
             UINT frames = bmp->GetFrameCount(&ids[0]);
-            BannerFrameCount() = frames > 0 ? frames : 1;
+            if (frames > 0) outFrames = frames;
         }
-        BannerFrameIndex() = 0;
-        BannerPicture() = std::move(bmp);
-        BannerStream() = stream; // must outlive BannerPicture()
+        outIdx = 0;
+        outBmp = std::move(bmp);
+        outStream = stream; // must outlive outBmp
     } else {
         stream->Release();
     }
@@ -97,8 +117,9 @@ inline void LoadGifResource(HINSTANCE inst, const wchar_t* name)
 // Call after GdiplusStartup. False if the logo resource is absent or does not decode (the fallback mark is used then).
 inline bool Load(HINSTANCE inst)
 {
-    Picture() = detail::LoadPngResource(inst, L"LOGO_PNG");
-    detail::LoadGifResource(inst, L"BANNER_GIF");
+    detail::LoadGifResource(inst, L"LOGO_GIF", Picture(), LogoStream(), LogoFrameCount(), LogoFrameIndex());
+    if (!Picture()) Picture() = detail::LoadPngResource(inst, L"LOGO_PNG");
+    detail::LoadGifResource(inst, L"BANNER_GIF", BannerPicture(), BannerStream(), BannerFrameCount(), BannerFrameIndex());
     return Picture() != nullptr;
 }
 
@@ -106,6 +127,10 @@ inline bool Load(HINSTANCE inst)
 inline void Unload()
 {
     Picture().reset();
+    if (LogoStream()) {
+        LogoStream()->Release();
+        LogoStream() = nullptr;
+    }
     BannerPicture().reset();
     if (BannerStream()) {
         BannerStream()->Release();
@@ -115,10 +140,18 @@ inline void Unload()
 
 inline bool AdvanceBannerFrame()
 {
-    if (!BannerPicture() || BannerFrameCount() <= 1) return false;
-    BannerFrameIndex() = (BannerFrameIndex() + 1) % BannerFrameCount();
-    BannerPicture()->SelectActiveFrame(&Gdiplus::FrameDimensionTime, BannerFrameIndex());
-    return true;
+    bool changed = false;
+    if (BannerPicture() && BannerFrameCount() > 1) {
+        BannerFrameIndex() = (BannerFrameIndex() + 1) % BannerFrameCount();
+        BannerPicture()->SelectActiveFrame(&Gdiplus::FrameDimensionTime, BannerFrameIndex());
+        changed = true;
+    }
+    if (Picture() && LogoFrameCount() > 1) {
+        LogoFrameIndex() = (LogoFrameIndex() + 1) % LogoFrameCount();
+        Picture()->SelectActiveFrame(&Gdiplus::FrameDimensionTime, LogoFrameIndex());
+        changed = true;
+    }
+    return changed;
 }
 
 // Picture-less fallback first; DrawBadge below picks the picture when there is one.

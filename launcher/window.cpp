@@ -151,7 +151,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         UpdateCanvas();
         LayoutEdits();
         SetTimer(hwnd, kRefreshTimer, 30000, nullptr);
-        if (logo::BannerFrameCount() > 1) SetTimer(hwnd, 99, 100, nullptr);
+        if (logo::BannerFrameCount() > 1 || logo::LogoFrameCount() > 1) SetTimer(hwnd, 99, 100, nullptr);
         RefreshAll();
         return 0;
     }

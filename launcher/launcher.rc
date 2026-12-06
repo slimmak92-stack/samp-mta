@@ -1,5 +1,5 @@
 // File icon of launcher.exe (Explorer, taskbar pin) and the logo picture drawn by the UI (see logo.hpp).
 1 ICON "../assets/launcher.ico"
-LOGO_PNG RCDATA "../assets/logo.png"
-BANNER_GIF RCDATA "../assets/a_4171c16e3079623bd7324c6802457534.gif"
+LOGO_GIF RCDATA "../assets/logo.gif"
+BANNER_GIF RCDATA "../assets/banner.gif"
 HUD_FONT RCDATA "../assets/hud.ttf"
