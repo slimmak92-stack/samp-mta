@@ -21,11 +21,19 @@ struct PluginOptions {
     bool ModLoader = true;  // use ModLoader when the launcher injects
 };
 
+struct PluginFileItem {
+    std::wstring Name;
+    std::filesystem::path Path;
+    bool Enabled = true;
+};
+
 struct PluginInventory {
     std::string AsiLoaderDll;     // file name of the recognised ASI loader proxy, empty if none
     std::string RejectedProxyDll; // a proxy-named DLL that did not look like an ASI loader (could be something else)
     std::filesystem::path MoonAsi, ModAsi; // empty = file not found
     bool MoonDir = false, ModDir = false;  // the plugin's folder exists next to the game
+    std::vector<PluginFileItem> MoonFiles;
+    std::vector<PluginFileItem> ModFiles;
 };
 
 struct DirEntryInfo {
@@ -48,6 +56,7 @@ PluginInventory ClassifyEntries(const std::vector<DirEntryInfo>& entries, const 
 
 // Reads the game folder (non-recursive). Proxy DLLs are opened and checked with LooksLikeAsiLoader.
 PluginInventory ScanGameDir(const std::filesystem::path& gameDir);
+bool TogglePluginFile(const PluginFileItem& item);
 
 // Heuristic: an ASI loader contains the extension string ".asi" (ASCII or UTF-16LE). Not proof, and a build that
 // stores the string differently would be missed, which is why Inject mode exists.

@@ -37,7 +37,7 @@ enum Act {
     ActNone = 0, ActNavHome, ActNavServers, ActNavFavs, ActClose, ActMinimize, ActMaximize, ActBack, ActSettings,
     ActRefresh, ActAddrGo, ActAddrFav, ActFilter, ActRowOpen, ActRowHeart, ActConnect, ActDetailHeart,
     ActRemove, ActDetailRefresh, ActBrowse, ActFeature, ActFeatureConnect, ActPillAdd,
-    ActPluginMode, ActToggleMoon, ActToggleMod, ActRescan
+    ActPluginMode, ActToggleMoon, ActToggleMod, ActRescan, ActToggleMoonFile, ActToggleModFile
 };
 
 struct Region { RectF R; int Action; int Param; };

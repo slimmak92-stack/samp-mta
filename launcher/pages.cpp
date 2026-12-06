@@ -305,6 +305,25 @@ void PaintHome(Painter& p)
     DrawWideButton(p, Rc(714, 126, 250, 46), L"SERVER BROWSER", ActNavServers, 1);
     DrawWideButton(p, Rc(714, 184, 250, 46), L"REFRESH", ActRefresh, 2);
 
+    // ---- launcher news card
+    const RectF nr = Rc(714, 246, 250, 440);
+    DrawCard(p, nr, nullptr, false);
+    p.RoundFill(Rc(nr.X + 16, nr.Y + 20, 6, 6), 2, kAccent);
+    p.Text(L"LAUNCHER NEWS", nr.X + 28, nr.Y + 15, 11.0f, kDim, true);
+    p.Text(L"v4.1 Update", nr.X + 16, nr.Y + 42, 15.0f, kText, true);
+    const wchar_t* const news[] = {
+        L"\u2022 New purple UI theme",
+        L"\u2022 Animated GIF hero banner",
+        L"\u2022 Custom hud.ttf font",
+        L"\u2022 MoonLoader & ModLoader",
+        L"  file/mod toggles in Settings",
+        L"\u2022 Smoother window dragging",
+        L"\u2022 Removed window edge",
+    };
+    for (int i = 0; i < 7; ++i) {
+        p.Text(news[i], nr.X + 16, nr.Y + 72.0f + 22.0f * static_cast<float>(i), 11.5f, kDim);
+    }
+
     // ---- right column: favorites
     const RectF fr = Rc(980, 68, 284, 618);
     DrawCard(p, fr, nullptr, false);
@@ -572,6 +591,31 @@ void PaintPlugins(Painter& p)
     }
     p.Text(l1, 768, 394, 11.0f, kDim);
     p.Text(l2, 768, 412, 11.0f, kDim);
+
+    const auto paintFileList = [&](float x, const wchar_t* title, const std::vector<PluginFileItem>& files, int act, const wchar_t* emptyMsg) {
+        const RectF box = Rc(x, 466, 560, 214);
+        p.RoundFill(box, 16, kGlass);
+        p.RoundStroke(box, 16, Rgb(255, 255, 255, 18));
+        p.Text(title, x + 20, 482, 14.0f, kText, true);
+        p.Text(std::to_wstring(files.size()) + (files.size() == 1 ? L" item" : L" items"), x + 480, 484, 11.0f, kDim);
+        if (files.empty()) {
+            p.Text(emptyMsg, x + 20, 520, 12.0f, kDim);
+            return;
+        }
+        const int maxShow = 5;
+        for (int i = 0; i < static_cast<int>(files.size()) && i < maxShow; ++i) {
+            const float ry = 514.0f + 31.0f * static_cast<float>(i);
+            const auto& f = files[static_cast<size_t>(i)];
+            p.RoundFill(Rc(x + 16, ry, 528, 27), 6, Rgb(255, 255, 255, 10));
+            p.Text(Clip(f.Name, 44), x + 26, ry + 6, 12.0f, f.Enabled ? kText : kDim);
+            PaintToggle(p, x + 494, ry + 2, f.Enabled, act, i);
+        }
+        if (static_cast<int>(files.size()) > maxShow) {
+            p.Text(L"+" + std::to_wstring(files.size() - maxShow) + L" more in folder", x + 20, 662, 10.0f, kDim);
+        }
+    };
+    paintFileList(104, L"MoonLoader Scripts", inv.MoonFiles, ActToggleMoonFile, L"No .lua / .luac scripts found in moonloader\\");
+    paintFileList(688, L"ModLoader Mods", inv.ModFiles, ActToggleModFile, L"No mods found in modloader\\");
 }
 
 void PaintSettings(Painter& p)

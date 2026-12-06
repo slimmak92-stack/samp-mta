@@ -461,6 +461,20 @@ void OnAction(int act, int param)
         Redraw();
         break;
     case ActToggleMoon: g.Plug.MoonLoader = !g.Plug.MoonLoader; SaveSettings(); Redraw(); break;
+    case ActToggleMoonFile:
+        if (param >= 0 && static_cast<size_t>(param) < g.Inv.MoonFiles.size()) {
+            TogglePluginFile(g.Inv.MoonFiles[static_cast<size_t>(param)]);
+            g.Inv = ScanGameDir(DirText());
+            Redraw();
+        }
+        break;
+    case ActToggleModFile:
+        if (param >= 0 && static_cast<size_t>(param) < g.Inv.ModFiles.size()) {
+            TogglePluginFile(g.Inv.ModFiles[static_cast<size_t>(param)]);
+            g.Inv = ScanGameDir(DirText());
+            Redraw();
+        }
+        break;
     case ActToggleMod: g.Plug.ModLoader = !g.Plug.ModLoader; SaveSettings(); Redraw(); break;
     case ActRescan: RescanPlugins(); SetStatus(L"Game folder rescanned", false); break;
     default: break;

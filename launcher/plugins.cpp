@@ -80,7 +80,66 @@ PluginInventory ScanGameDir(const fs::path& gameDir)
         if (e2) continue;
         entries.push_back({ it->path().filename().string(), dir }); // a non-ASCII name cannot match any wanted name anyway
     }
-    return ClassifyEntries(entries, gameDir, &LoaderCheckFile);
+    PluginInventory inv = ClassifyEntries(entries, gameDir, &LoaderCheckFile);
+
+    auto endsWithNoCase = [](const std::wstring& s, const std::wstring& suffix) {
+        if (s.size() < suffix.size()) return false;
+        const size_t off = s.size() - suffix.size();
+        for (size_t i = 0; i < suffix.size(); ++i) {
+            if (std::towlower(s[off + i]) != std::towlower(suffix[i])) return false;
+        }
+        return true;
+    };
+
+    if (inv.MoonDir) {
+        std::error_code mec;
+        for (fs::directory_iterator it(gameDir / "moonloader", fs::directory_options::skip_permission_denied, mec), end; !mec && it != end; it.increment(mec)) {
+            if (it->is_directory(mec)) continue;
+            std::wstring fn = it->path().filename().wstring();
+            bool enabled = true;
+            std::wstring display = fn;
+            if (endsWithNoCase(fn, L".lua.disabled") || endsWithNoCase(fn, L".luac.disabled")) {
+                enabled = false;
+                display = fn.substr(0, fn.size() - 9); // strip ".disabled"
+            } else if (!endsWithNoCase(fn, L".lua") && !endsWithNoCase(fn, L".luac")) {
+                continue;
+            }
+            inv.MoonFiles.push_back({ display, it->path(), enabled });
+        }
+        std::sort(inv.MoonFiles.begin(), inv.MoonFiles.end(), [](const PluginFileItem& a, const PluginFileItem& b) { return a.Name < b.Name; });
+    }
+
+    if (inv.ModDir) {
+        std::error_code mec;
+        for (fs::directory_iterator it(gameDir / "modloader", fs::directory_options::skip_permission_denied, mec), end; !mec && it != end; it.increment(mec)) {
+            std::wstring fn = it->path().filename().wstring();
+            if (fn == L"." || fn == L".." || endsWithNoCase(fn, L".log") || endsWithNoCase(fn, L".ini")) continue;
+            bool enabled = true;
+            std::wstring display = fn;
+            if (endsWithNoCase(fn, L".disabled")) {
+                enabled = false;
+                display = fn.substr(0, fn.size() - 9);
+            }
+            inv.ModFiles.push_back({ display, it->path(), enabled });
+        }
+        std::sort(inv.ModFiles.begin(), inv.ModFiles.end(), [](const PluginFileItem& a, const PluginFileItem& b) { return a.Name < b.Name; });
+    }
+
+    return inv;
+}
+
+bool TogglePluginFile(const PluginFileItem& item)
+{
+    std::error_code ec;
+    fs::path target = item.Path;
+    if (item.Enabled) {
+        target += L".disabled";
+    } else {
+        std::wstring s = target.wstring();
+        if (s.size() > 9) target = fs::path(s.substr(0, s.size() - 9));
+    }
+    fs::rename(item.Path, target, ec);
+    return !ec;
 }
 
 bool LooksLikeAsiLoader(const std::vector<std::uint8_t>& b)
