@@ -126,6 +126,7 @@ LRESULT HitTest(HWND hwnd, LPARAM lp)
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 {
+    static bool s_moving = false;
     switch (msg) {
     case WM_CREATE: {
         g.Hwnd = hwnd;
@@ -150,7 +151,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         UpdateCanvas();
         LayoutEdits();
         SetTimer(hwnd, kRefreshTimer, 30000, nullptr);
-        if (logo::BannerFrameCount() > 1) SetTimer(hwnd, 99, 50, nullptr);
+        if (logo::BannerFrameCount() > 1) SetTimer(hwnd, 99, 100, nullptr);
         RefreshAll();
         return 0;
     }
@@ -204,9 +205,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
         if (wp == kIdAddr) OnAction(ActAddrGo, 0);
         else if (wp == kIdPass) OnAction(ActConnect, 0);
         return 0;
+    case WM_ENTERSIZEMOVE:
+        s_moving = true;
+        return 0;
+    case WM_EXITSIZEMOVE:
+        s_moving = false;
+        return 0;
     case WM_TIMER:
         if (wp == kRefreshTimer && !IsIconic(hwnd)) RefreshAll();
-        else if (wp == 99 && !IsIconic(hwnd) && logo::AdvanceBannerFrame()) InvalidateRect(hwnd, nullptr, FALSE);
+        else if (wp == 99 && !s_moving && !IsIconic(hwnd) && logo::AdvanceBannerFrame()) InvalidateRect(hwnd, nullptr, FALSE);
         else if (wp == kToastTimer) {
             KillTimer(hwnd, kToastTimer);
             Redraw();

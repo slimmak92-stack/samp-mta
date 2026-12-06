@@ -173,7 +173,6 @@ void PaintTopBar(Painter& p)
     // right side, from the window buttons inwards: refresh, logo badge, nickname chip
     DrawRoundButton(p, 1118.0f, kTopCy, 14, ActRefresh, 1);
     p.IconRefresh(1118.0f, kTopCy, 13, kText);
-    logo::DrawBadge(p, Rc(1066, 8, 36, 36), 8);
 
     const std::wstring nick = NickText();
     const bool nickBad = !CheckNickname(nick).empty();
